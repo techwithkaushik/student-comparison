@@ -37,23 +37,43 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # Flutter 3.38.5's generated Gradle 8.14 project is validated with JDK 17.
+      # Do not inherit the runner's default JDK 25.
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.38.5"
           channel: stable
           cache: true
+
+      - name: Configure Flutter JDK
+        run: |
+          set -e
+          flutter config --jdk-dir="$JAVA_HOME"
+          java -version
+          flutter doctor -v
+
       - name: Verify project
         run: |
           set -e
           test -f pubspec.yaml
           test -f lib/main.dart
           echo "Flutter project found"
+
       - name: Generate Android project
         run: |
           flutter create --platforms=android --org=org.techwithkaushik --project-name=student_comparison .
+
       - name: Remove generated widget test
         run: rm -f test/widget_test.dart
+
       - name: Configure Android manifest and Gradle
         run: |
           set -e
@@ -71,20 +91,26 @@ jobs:
           )
           manifest.write_text(text)
           PY
+
       - name: Decode Keystore
         id: keystore
         uses: timheuer/base64-to-file@v2.0
         with:
           fileName: dev_keystore.jks
           encodedString: ${{ secrets.SIGNING_KEYSTORE }}
+
       - name: Flutter version
         run: flutter --version
+
       - name: Get dependencies
         run: flutter pub get
+
       - name: Analyze
         run: flutter analyze
+
       - name: Test
         run: flutter test
+
       - name: Build ARM32 signed APK
         run: |
           mkdir -p build/symbols
@@ -94,6 +120,7 @@ jobs:
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+
       - name: Verify APK signature
         run: |
           set -e
@@ -102,6 +129,7 @@ jobs:
           ls -lh "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
+
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
