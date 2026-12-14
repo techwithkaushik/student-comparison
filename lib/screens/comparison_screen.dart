@@ -161,10 +161,15 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
       'Social Category': 'Social Category',
       'Religion': 'Religion',
     };
+    // Reopen an existing draft from its latest in-memory values. For a new
+    // draft, fall back to the original PSP row without touching SQLite.
+    final existingDraft = _pspDrafts[student.nicId];
     final controllers = <String, TextEditingController>{
       for (final entry in fields.entries)
         entry.key: TextEditingController(
-          text: student.raw[entry.key]?.toString() ?? _pspFieldValue(student, entry.key),
+          text: existingDraft?[entry.key] ??
+              student.raw[entry.key]?.toString() ??
+              _pspFieldValue(student, entry.key),
         ),
     };
     try {
