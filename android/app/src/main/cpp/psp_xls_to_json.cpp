@@ -1,5 +1,6 @@
 #include <jni.h>
 
+#include <algorithm>
 #include <cctype>
 #include <string>
 #include <vector>
@@ -114,29 +115,34 @@ std::string extract_cell(const std::string& cell) {
 }
 
 std::string parse_table(const std::string& html) {
+    // Normalize once; repeatedly lower-casing the full report for every cell
+    // made large school reports unnecessarily expensive on low-memory phones.
+    const std::string normalized = lower(html);
     std::vector<std::vector<std::string>> table;
     size_t pos = 0;
-    while ((pos = lower(html).find("<tr", pos)) != std::string::npos) {
+    while ((pos = normalized.find("<tr", pos)) != std::string::npos) {
         const size_t open_end = html.find('>', pos);
         if (open_end == std::string::npos) break;
-        const size_t close = lower(html).find("</tr", open_end + 1);
+        const size_t close = normalized.find("</tr", open_end + 1);
         if (close == std::string::npos) break;
         const std::string row_html = html.substr(open_end + 1, close - open_end - 1);
+        const std::string normalized_row = normalized.substr(
+            open_end + 1, close - open_end - 1);
         std::vector<std::string> row;
         size_t cell_pos = 0;
         while (cell_pos < row_html.size()) {
-            const size_t td = lower(row_html).find("<td", cell_pos);
-            const size_t th = lower(row_html).find("<th", cell_pos);
+            const size_t td = normalized_row.find("<td", cell_pos);
+            const size_t th = normalized_row.find("<th", cell_pos);
             size_t cell = std::string::npos;
             if (td == std::string::npos) cell = th;
             else if (th == std::string::npos) cell = td;
             else cell = td < th ? td : th;
             if (cell == std::string::npos) break;
-            const bool is_header = lower(row_html).compare(cell, 3, "<th") == 0;
+            const bool is_header = normalized_row.compare(cell, 3, "<th") == 0;
             const size_t cell_open_end = row_html.find('>', cell);
             if (cell_open_end == std::string::npos) break;
             const std::string close_tag = is_header ? "</th" : "</td";
-            const size_t cell_close = lower(row_html).find(close_tag, cell_open_end + 1);
+            const size_t cell_close = normalized_row.find(close_tag, cell_open_end + 1);
             if (cell_close == std::string::npos) break;
             row.push_back(extract_cell(row_html.substr(
                 cell_open_end + 1, cell_close - cell_open_end - 1)));
@@ -150,24 +156,56 @@ std::string parse_table(const std::string& html) {
         pos = row_end + 1;
     }
 
-    if (table.size() < 2) return "[]";
-    const std::vector<std::string>& headers = table.front();
+    // PSP exports often place a title, school details, or report metadata
+    // before the actual column headings. Never assume the first <tr> is the
+    // student header: locate the row containing the required stable NIC field.
+    size_t header_index = std::string::npos;
+    for (size_t r = 0; r < table.size(); ++r) {
+        for (const auto& cell : table[r]) {
+            if (lower(trim(cell)) == "student nic id") {
+                header_index = r;
+                break;
+            }
+        }
+        if (header_index != std::string::npos) break;
+    }
+    if (header_index == std::string::npos) return "[]";
+
+    const std::vector<std::string>& headers = table[header_index];
+    const auto nic = std::find_if(headers.begin(), headers.end(),
+        [](const std::string& value) {
+            return lower(trim(value)) == "student nic id";
+        });
+    if (nic == headers.end()) return "[]";
+    const size_t nic_column = static_cast<size_t>(nic - headers.begin());
+
     std::string json = "[";
     bool first_row = true;
-    for (size_t r = 1; r < table.size(); ++r) {
+    for (size_t r = header_index + 1; r < table.size(); ++r) {
         const auto& cells = table[r];
+        if (cells.size() != headers.size() || nic_column >= cells.size()) continue;
         bool has_value = false;
-        for (const auto& cell : cells) if (!cell.empty()) has_value = true;
-        if (!has_value) continue;
+        for (const auto& cell : cells) if (!trim(cell).empty()) has_value = true;
+        if (!has_value || trim(cells[nic_column]).empty()) continue;
+
+        // Repeated header rows can occur when a report is paginated.
+        bool repeated_header = true;
+        for (size_t column = 0; column < headers.size(); ++column) {
+            if (lower(trim(cells[column])) != lower(trim(headers[column]))) {
+                repeated_header = false;
+                break;
+            }
+        }
+        if (repeated_header) continue;
+
         if (!first_row) json += ',';
         first_row = false;
         json += '{';
-        const size_t count = headers.size() < cells.size() ? headers.size() : cells.size();
-        for (size_t c = 0; c < count; ++c) {
-            if (c) json += ',';
-            json += json_quote(trim(headers[c]));
+        for (size_t column = 0; column < headers.size(); ++column) {
+            if (column) json += ',';
+            json += json_quote(trim(headers[column]));
             json += ':';
-            json += json_quote(cells[c]);
+            json += json_quote(trim(cells[column]));
         }
         json += '}';
     }
