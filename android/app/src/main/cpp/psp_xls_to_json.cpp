@@ -7,6 +7,24 @@
 
 namespace {
 
+void append_utf8(std::string& out, unsigned int codepoint) {
+    if (codepoint <= 0x7f) {
+        out.push_back(static_cast<char>(codepoint));
+    } else if (codepoint <= 0x7ff) {
+        out.push_back(static_cast<char>(0xc0 | (codepoint >> 6)));
+        out.push_back(static_cast<char>(0x80 | (codepoint & 0x3f)));
+    } else if (codepoint <= 0xffff) {
+        out.push_back(static_cast<char>(0xe0 | (codepoint >> 12)));
+        out.push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3f)));
+        out.push_back(static_cast<char>(0x80 | (codepoint & 0x3f)));
+    } else {
+        out.push_back(static_cast<char>(0xf0 | (codepoint >> 18)));
+        out.push_back(static_cast<char>(0x80 | ((codepoint >> 12) & 0x3f)));
+        out.push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3f)));
+        out.push_back(static_cast<char>(0x80 | (codepoint & 0x3f)));
+    }
+}
+
 std::string decode_entities(const std::string& input) {
     std::string out;
     out.reserve(input.size());
@@ -37,10 +55,13 @@ std::string decode_entities(const std::string& input) {
                     offset = 2;
                 }
                 const unsigned long code = std::stoul(entity.substr(offset), &used, base);
-                if (used != entity.size() - offset || code > 0x7f) {
+                const bool valid_scalar = code <= 0x10ffff &&
+                    !(code >= 0xd800 && code <= 0xdfff);
+                if (used != entity.size() - offset || !valid_scalar ||
+                    (entity.size() == offset)) {
                     out.append(input, i, end - i + 1);
                 } else {
-                    out.push_back(static_cast<char>(code));
+                    append_utf8(out, static_cast<unsigned int>(code));
                 }
             } catch (...) {
                 out.append(input, i, end - i + 1);
@@ -56,16 +77,29 @@ std::string decode_entities(const std::string& input) {
 std::string strip_tags(const std::string& input) {
     std::string out;
     bool in_tag = false;
+    std::string tag;
     for (char ch : input) {
         if (ch == '<') {
             in_tag = true;
+            tag.clear();
             continue;
         }
-        if (ch == '>') {
+        if (ch == '>' && in_tag) {
+            const std::string name = lower(tag);
+            // Preserve boundaries where HTML layout tags separate visible text.
+            if (name.rfind("br", 0) == 0 || name.rfind("/div", 0) == 0 ||
+                name.rfind("/p", 0) == 0 || name.rfind("/li", 0) == 0 ||
+                name.rfind("/tr", 0) == 0) {
+                out.push_back(' ');
+            }
             in_tag = false;
             continue;
         }
-        if (!in_tag) out.push_back(ch);
+        if (in_tag) {
+            if (tag.size() < 16) tag.push_back(ch);
+        } else {
+            out.push_back(ch);
+        }
     }
     return decode_entities(out);
 }
@@ -84,6 +118,25 @@ std::string lower(std::string value) {
     for (char& ch : value) ch = static_cast<char>(
         std::tolower(static_cast<unsigned char>(ch)));
     return value;
+}
+
+std::string normalize_whitespace(const std::string& value) {
+    std::string out;
+    bool pending_space = false;
+    for (unsigned char ch : value) {
+        if (std::isspace(ch)) {
+            pending_space = !out.empty();
+        } else {
+            if (pending_space) out.push_back(' ');
+            out.push_back(static_cast<char>(ch));
+            pending_space = false;
+        }
+    }
+    return out;
+}
+
+std::string normalized_header(const std::string& value) {
+    return lower(normalize_whitespace(value));
 }
 
 std::string json_quote(const std::string& value) {
@@ -227,7 +280,7 @@ std::string parse_table(const std::string& html) {
     size_t header_index = std::string::npos;
     for (size_t r = 0; r < table.size(); ++r) {
         for (const auto& cell : table[r]) {
-            if (lower(trim(cell)) == "student nic id") {
+            if (normalized_header(cell) == "student nic id") {
                 header_index = r;
                 break;
             }
@@ -239,7 +292,7 @@ std::string parse_table(const std::string& html) {
     const std::vector<std::string>& headers = table[header_index];
     const auto nic = std::find_if(headers.begin(), headers.end(),
         [](const std::string& value) {
-            return lower(trim(value)) == "student nic id";
+            return normalized_header(value) == "student nic id";
         });
     if (nic == headers.end()) return "[]";
     const size_t nic_column = static_cast<size_t>(nic - headers.begin());
@@ -256,7 +309,7 @@ std::string parse_table(const std::string& html) {
         // Repeated header rows can occur when a report is paginated.
         bool repeated_header = true;
         for (size_t column = 0; column < headers.size(); ++column) {
-            if (lower(trim(cells[column])) != lower(trim(headers[column]))) {
+            if (normalized_header(cells[column]) != normalized_header(headers[column])) {
                 repeated_header = false;
                 break;
             }
