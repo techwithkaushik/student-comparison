@@ -296,6 +296,21 @@ std::string parse_table(const std::string& html) {
     if (header_index == std::string::npos) return "[]";
 
     const std::vector<std::string>& headers = table[header_index];
+    // JSON object keys must be unique and non-empty. A malformed report with
+    // duplicate/blank headings could silently overwrite student fields when
+    // Dart decodes it, so reject the table before producing any rows.
+    std::vector<std::string> seen_headers;
+    seen_headers.reserve(headers.size());
+    for (const auto& header : headers) {
+        const std::string normalized = normalized_header(header);
+        if (normalized.empty() ||
+            std::find(seen_headers.begin(), seen_headers.end(), normalized) !=
+                seen_headers.end()) {
+            return "[]";
+        }
+        seen_headers.push_back(normalized);
+    }
+
     const auto nic = std::find_if(headers.begin(), headers.end(),
         [](const std::string& value) {
             return normalized_header(value) == "student nic id";
