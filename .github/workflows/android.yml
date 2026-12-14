@@ -37,6 +37,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Test native PSP parser on host
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -o /tmp/psp-parser-host-test test/native_psp_xls_parser_host_test.cpp
+          /tmp/psp-parser-host-test
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
