@@ -47,6 +47,48 @@ void main() {
       expect(replaceCalls, 0);
     });
 
+    test('does not replace existing rows when download fails', () async {
+      var replaceCalls = 0;
+      final service = PspSyncService(
+        downloadReport: () async => throw StateError('HTTP 403'),
+        parseReport: (_) async => [],
+        replaceRows: (_) async {
+          replaceCalls++;
+        },
+      );
+
+      await expectLater(service.sync(), throwsA(isA<StateError>()));
+      expect(replaceCalls, 0);
+    });
+
+    test('does not replace existing rows when native parsing fails', () async {
+      var replaceCalls = 0;
+      final service = PspSyncService(
+        downloadReport: () async => Uint8List.fromList([1, 2]),
+        parseReport: (_) async => throw FormatException('Invalid report'),
+        replaceRows: (_) async {
+          replaceCalls++;
+        },
+      );
+
+      await expectLater(service.sync(), throwsA(isA<FormatException>()));
+      expect(replaceCalls, 0);
+    });
+
+    test('does not replace existing rows for an empty parsed report', () async {
+      var replaceCalls = 0;
+      final service = PspSyncService(
+        downloadReport: () async => Uint8List.fromList([1]),
+        parseReport: (_) async => <Map<String, dynamic>>[],
+        replaceRows: (_) async {
+          replaceCalls++;
+        },
+      );
+
+      await expectLater(service.sync(), throwsA(isA<PspSyncException>()));
+      expect(replaceCalls, 0);
+    });
+
     test('does not replace existing rows when NIC IDs are missing or repeated',
         () async {
       for (final rows in [
