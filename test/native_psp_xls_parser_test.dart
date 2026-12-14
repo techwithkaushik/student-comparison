@@ -80,6 +80,29 @@ void main() {
       }
     });
 
+    test('propagates native platform errors without returning partial rows',
+        () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        throw PlatformException(
+          code: 'PSP_PARSER_UNAVAILABLE',
+          message: 'Native parser is not packaged.',
+        );
+      });
+
+      await expectLater(
+        NativePspXlsParser(channel: channel)
+            .parseReport(Uint8List.fromList([1])),
+        throwsA(
+          isA<PlatformException>().having(
+            (error) => error.code,
+            'code',
+            'PSP_PARSER_UNAVAILABLE',
+          ),
+        ),
+      );
+    });
+
     test('rejects a row that is not a JSON object', () async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async => '[{"Student NIC ID":"NIC-001"}, 7]');
