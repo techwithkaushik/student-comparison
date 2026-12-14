@@ -22,6 +22,7 @@ Safety behavior:
 - Empty parsed row lists are rejected.
 - Every row must contain a non-empty `Student NIC ID`.
 - Duplicate NIC IDs are rejected.
+- `AppDatabase.replacePspRows` repeats the empty-list, missing-NIC, and duplicate-NIC checks before deleting any existing rows, protecting direct JSON-import callers too.
 - SQLite replacement is invoked only after all rows pass validation.
 - `replacePspRows` performs delete and insert work inside one SQLite transaction; a database error rolls the transaction back.
 
