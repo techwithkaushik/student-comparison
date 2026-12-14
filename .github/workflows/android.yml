@@ -71,6 +71,12 @@ jobs:
           )
           manifest.write_text(text)
           PY
+          # Fail early if the native PSP parser is not wired into the generated app.
+          test -f android/app/src/main/cpp/CMakeLists.txt
+          test -f android/app/src/main/cpp/psp_xls_to_json.cpp
+          grep -q 'externalNativeBuild' android/app/build.gradle.kts
+          grep -q 'parsePspXlsToJson' android/app/src/main/java/org/techwithkaushik/student_comparison/MainActivity.java
+          grep -q 'System.loadLibrary("psp_xls_parser")' android/app/src/main/java/org/techwithkaushik/student_comparison/MainActivity.java
       - name: Decode Keystore
         id: keystore
         uses: timheuer/base64-to-file@v2.0
