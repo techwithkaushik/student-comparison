@@ -62,7 +62,8 @@ Android bridge status:
   are replaced with U+FFFD.
 - `test/native_psp_xls_parser_test.dart` covers the Dart MethodChannel adapter,
   including byte forwarding, JSON shape validation, empty input, and native
-  platform errors. These tests still need to be run in CI.
+  platform errors. The GitHub Actions workflow has passed this test suite along
+  with `flutter analyze`, the other Flutter tests, and the ARM32 release build.
 - The parser currently handles HTML-table `.xls` reports with `tr`, `td`, and
   `th` cells; it is not a general binary Excel XLS/XLSX parser. The authenticated
   PSP report response and its exact header spelling still need verification
