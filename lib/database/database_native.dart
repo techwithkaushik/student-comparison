@@ -664,6 +664,27 @@ class AppDatabase {
   }
 
   Future<void> replacePspRows(List<Map<String, dynamic>> rows) async {
+    // Validate before opening the destructive replace transaction. This guard
+    // also protects direct JSON-import callers that bypass PspSyncService.
+    if (rows.isEmpty) {
+      throw ArgumentError('PSP import contains no student rows; existing data was not changed.');
+    }
+
+    final seenNicIds = <String>{};
+    for (var index = 0; index < rows.length; index++) {
+      final nic = _text(rows[index]['Student NIC ID']);
+      if (nic.isEmpty) {
+        throw ArgumentError(
+          'PSP row ${index + 1} has no Student NIC ID; existing data was not changed.',
+        );
+      }
+      if (!seenNicIds.add(nic)) {
+        throw ArgumentError(
+          'PSP import contains duplicate Student NIC ID "$nic"; existing data was not changed.',
+        );
+      }
+    }
+
     final db = await database;
     final profile = await _requireActiveProfile();
     final schoolProfileId = _text(profile['id']);
@@ -672,8 +693,7 @@ class AppDatabase {
     await db.transaction((txn) async {
       // Remove all rows belonging to this school, including legacy rows
       // that were stored with a missing/stale school_profile_id but still
-      // carry this school's PSP code. Otherwise removed students survive an
-      // import and the visible count never decreases.
+      // carry this school's PSP code.
       await txn.delete(
         'psp_students',
         where: 'school_profile_id = ? OR LOWER(school_psp_id) = LOWER(?)',
@@ -683,7 +703,6 @@ class AppDatabase {
       final batch = txn.batch();
       for (final row in rows) {
         final nic = _text(row['Student NIC ID']);
-        if (nic.isEmpty) continue;
         final stored = Map<String, dynamic>.from(row);
         stored['schoolPspId'] = schoolPspId;
 
