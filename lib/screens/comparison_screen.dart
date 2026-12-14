@@ -144,6 +144,114 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
     return normalized == 'yes' || normalized == 'y' || normalized == 'true' || normalized == '1' ? 'RTE' : 'NON-RTE';
   }
 
+
+  /// Creates an in-memory PSP edit draft. This deliberately does not call the
+  /// repository or write to SQLite; only the later portal submission workflow
+  /// may send these values to PSP.
+  Future<void> _editPspDraft(PspStudent student) async {
+    const fields = <String, String>{
+      'Student Name': 'Student Name',
+      'Father Name': 'Father Name',
+      'Mother Name': 'Mother Name',
+      'DOB': 'DOB',
+      'Gender': 'Gender',
+      'Studying in Class': 'Studying in Class',
+      'Mobile Number': 'Mobile Number',
+      'Social Category': 'Social Category',
+      'Religion': 'Religion',
+    };
+    final controllers = <String, TextEditingController>{
+      for (final entry in fields.entries)
+        entry.key: TextEditingController(
+          text: student.raw[entry.key]?.toString() ?? _pspFieldValue(student, entry.key),
+        ),
+    };
+    try {
+      final draft = await showDialog<Map<String, String>>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Edit PSP Student Draft'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final entry in fields.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: TextField(
+                        controller: controllers[entry.key],
+                        textCapitalization: entry.key == 'Student Name' ||
+                                entry.key == 'Father Name' ||
+                                entry.key == 'Mother Name'
+                            ? TextCapitalization.words
+                            : TextCapitalization.none,
+                        decoration: InputDecoration(
+                          labelText: entry.value,
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  const Text(
+                    'Changes stay in this temporary draft. Local PSP data is not modified.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(
+                dialogContext,
+                <String, String>{
+                  for (final entry in controllers.entries)
+                    entry.key: entry.value.text.trim(),
+                },
+              ),
+              icon: const Icon(Icons.save_outlined, size: 17),
+              label: const Text('Prepare Draft'),
+            ),
+          ],
+        ),
+      );
+      if (draft == null || !mounted) return;
+      // Keep the prepared values transient for now. Portal field names and the
+      // authenticated Save response must be verified before enabling submission.
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('PSP draft prepared. SQLite data remains unchanged; portal submission is not enabled yet.'),
+          duration: Duration(seconds: 4),
+        ),
+      );
+    } finally {
+      for (final controller in controllers.values) {
+        controller.dispose();
+      }
+    }
+  }
+
+  String _pspFieldValue(PspStudent student, String key) {
+    switch (key) {
+      case 'Student Name': return student.studentName;
+      case 'Father Name': return student.fatherName;
+      case 'Mother Name': return student.motherName;
+      case 'DOB': return student.dob;
+      case 'Gender': return student.gender;
+      case 'Studying in Class': return student.studyingClass;
+      case 'Mobile Number': return student.mobile;
+      case 'Social Category': return student.socialCategory;
+      case 'Religion': return student.religion;
+      default: return '';
+    }
+  }
+
   Future<void> _editRemark(ComparisonRow row) async {
     final existing = _remarkFor(row);
     final controller = TextEditingController(text: existing?['remark']?.toString() ?? '');
@@ -342,6 +450,7 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
                             rteText: _pspRte(row),
                             remark: _remarkFor(row)?['remark']?.toString() ?? '',
                             onRemarkTap: () => _editRemark(row),
+                            onPspEdit: row.psp == null ? null : () => _editPspDraft(row.psp!),
                           );
                         },
                       ),
