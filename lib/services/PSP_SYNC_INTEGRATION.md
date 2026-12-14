@@ -75,7 +75,9 @@ The HTML parser now decodes decimal and hexadecimal numeric character
 references into UTF-8 before JSON escaping. Valid Unicode scalar values,
 including Hindi characters such as `&#2361;` and `&#x939;`, are preserved;
 surrogate code points and out-of-range references remain literal rather than
-being converted into invalid UTF-8. Header matching collapses embedded
+being converted into invalid UTF-8. Empty or duplicate normalized column
+headings cause the report to be rejected, preventing ambiguous JSON keys from
+silently overwriting fields. Header matching collapses embedded
 whitespace, so a header split by an HTML `<br>` can still match
 `Student NIC ID`. Basic HTML line/block boundaries (`br`, closing
 `div`, `p`, `li`, and `tr`) are retained as spaces to avoid joining
