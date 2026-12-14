@@ -75,7 +75,7 @@ void main() {
         await expectLater(
           NativePspXlsParser(channel: channel)
               .parseReport(Uint8List.fromList([1])),
-          throwsA(anyOf(isA<FormatException>(), isA<jsonDecodeFormatException>())),
+          throwsA(isA<FormatException>()),
         );
       }
     });
