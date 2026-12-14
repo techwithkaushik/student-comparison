@@ -37,12 +37,20 @@ one file, so a separate project `.h` file is not required. Its JNI entry point
 accepts the downloaded report bytes and returns a JSON string. A matching
 `CMakeLists.txt` defines the shared-library target `psp_xls_parser`.
 
-Important integration boundary: adding these native sources does not by itself
-make Android load the library. The Android app Gradle configuration still needs
-an `externalNativeBuild` CMake configuration, and `MainActivity` still needs
-to load `psp_xls_parser`, declare the native method, and expose it through a
-MethodChannel. These steps must be wired and built before Dart can call it.
-The parser currently handles HTML-table `.xls` reports with `tr`, `td`, and
-`th` cells; it is not a general binary Excel XLS/XLSX parser. Verify the
-actual portal response format and column headers before using it for production
-sync.
+Android bridge status:
+- `MainActivity` now exposes the `student_comparison/psp_parser` MethodChannel
+  method `parsePspXlsToJson` and loads `psp_xls_parser` when that library is
+  packaged. If the library is absent, the app remains launchable and the
+  channel returns `PSP_PARSER_UNAVAILABLE` instead of crashing.
+- `NativePspXlsParser.parseReport` in
+  `lib/services/native_psp_xls_parser.dart` sends the report bytes to Android,
+  decodes the returned JSON, and rejects malformed top-level/row structures.
+- The Android app Gradle/CMake integration is still outstanding. The current
+  repository tree has no active `android/app/build.gradle(.kts)` or Android
+  Gradle settings files; `files/build.gradle.kts` is only a loose backup and
+  must not be assumed to participate in builds. Until the real Android project
+  Gradle structure is restored and the CMake target is wired, the bridge will
+  report that the native library is unavailable.
+- The parser currently handles HTML-table `.xls` reports with `tr`, `td`, and
+  `th` cells; it is not a general binary Excel XLS/XLSX parser. Verify the
+  actual portal response format and column headers before production sync.
