@@ -58,6 +58,7 @@ jobs:
         run: |
           set -e
           cp files/build.gradle.kts android/app/build.gradle.kts
+          cp files/proguard-rules.pro android/app/proguard-rules.pro
           rm -f android/app/src/main/kotlin/org/techwithkaushik/student_comparison/MainActivity.kt
           mkdir -p android/app/src/main/java/org/techwithkaushik/student_comparison
           cp files/MainActivity.java android/app/src/main/java/org/techwithkaushik/student_comparison/MainActivity.java
@@ -75,6 +76,8 @@ jobs:
           test -f android/app/src/main/cpp/CMakeLists.txt
           test -f android/app/src/main/cpp/psp_xls_to_json.cpp
           grep -q 'externalNativeBuild' android/app/build.gradle.kts
+          grep -q 'proguard-rules.pro' android/app/build.gradle.kts
+          grep -q 'private native <methods>' android/app/proguard-rules.pro
           grep -q 'parsePspXlsToJson' android/app/src/main/java/org/techwithkaushik/student_comparison/MainActivity.java
           grep -q 'System.loadLibrary("psp_xls_parser")' android/app/src/main/java/org/techwithkaushik/student_comparison/MainActivity.java
       - name: Decode Keystore
