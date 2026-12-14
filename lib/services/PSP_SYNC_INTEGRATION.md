@@ -27,3 +27,22 @@ Safety behavior:
 - `replacePspRows` performs delete and insert work inside one SQLite transaction; a database error rolls the transaction back.
 
 The downloader and native parser adapters are deliberately not stubbed with fake success responses. They must be implemented and tested against a real authenticated PSP account/report before the UI can claim that portal sync works.
+
+## Single-file C++ parser source
+
+The JNI parser implementation is now present at
+`android/app/src/main/cpp/psp_xls_to_json.cpp`. It is a self-contained C++17
+translation unit: the JNI entry point and parsing helpers are defined in this
+one file, so a separate project `.h` file is not required. Its JNI entry point
+accepts the downloaded report bytes and returns a JSON string. A matching
+`CMakeLists.txt` defines the shared-library target `psp_xls_parser`.
+
+Important integration boundary: adding these native sources does not by itself
+make Android load the library. The Android app Gradle configuration still needs
+an `externalNativeBuild` CMake configuration, and `MainActivity` still needs
+to load `psp_xls_parser`, declare the native method, and expose it through a
+MethodChannel. These steps must be wired and built before Dart can call it.
+The parser currently handles HTML-table `.xls` reports with `tr`, `td`, and
+`th` cells; it is not a general binary Excel XLS/XLSX parser. Verify the
+actual portal response format and column headers before using it for production
+sync.
