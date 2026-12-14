@@ -22,6 +22,17 @@ int main() {
     assert(json.find("\"Student Name\":\"A B\"") != std::string::npos);
     assert(json.find("&#xD800;") != std::string::npos);
 
+    const std::string duplicate_headers =
+        "<table><tr><th>Student NIC ID</th><th>Student Name</th>"
+        "<th>Student  Name</th></tr>"
+        "<tr><td>NIC-005</td><td>A</td><td>B</td></tr></table>";
+    assert(parse_table(duplicate_headers) == "[]");
+
+    const std::string blank_header =
+        "<table><tr><th>Student NIC ID</th><th> </th></tr>"
+        "<tr><td>NIC-006</td><td>Unknown</td></tr></table>";
+    assert(parse_table(blank_header) == "[]");
+
     std::cout << "PSP native parser host tests passed\n";
     return 0;
 }
