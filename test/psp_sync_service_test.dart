@@ -38,7 +38,9 @@ void main() {
         parseReport: (_) async => [
           {'Student NIC ID': 'NIC-001'},
         ],
-        replaceRows: (_) async => replaceCalls++,
+        replaceRows: (_) async {
+          replaceCalls++;
+        },
       );
 
       await expectLater(service.sync(), throwsA(isA<PspSyncException>()));
@@ -60,7 +62,9 @@ void main() {
         final service = PspSyncService(
           downloadReport: () async => Uint8List.fromList([1]),
           parseReport: (_) async => rows,
-          replaceRows: (_) async => replaceCalls++,
+          replaceRows: (_) async {
+            replaceCalls++;
+          },
         );
 
         await expectLater(service.sync(), throwsA(isA<PspSyncException>()));
