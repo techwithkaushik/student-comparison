@@ -55,6 +55,14 @@ Android bridge status:
   header. It skips rows with a different cell count, empty NIC IDs, and repeated
   page headers. This is intentionally conservative to prevent malformed rows
   from reaching the SQLite replacement step.
+- JSON string encoding escapes non-ASCII UTF-8 code points as JSON Unicode
+  escapes (including surrogate pairs), because JNI `NewStringUTF` expects
+  Modified UTF-8 rather than arbitrary UTF-8. This preserves Hindi and other
+  Unicode student names through the native-to-Dart bridge; invalid UTF-8 bytes
+  are replaced with U+FFFD.
+- `test/native_psp_xls_parser_test.dart` covers the Dart MethodChannel adapter,
+  including byte forwarding, JSON shape validation, empty input, and native
+  platform errors. These tests still need to be run in CI.
 - The parser currently handles HTML-table `.xls` reports with `tr`, `td`, and
   `th` cells; it is not a general binary Excel XLS/XLSX parser. The authenticated
   PSP report response and its exact header spelling still need verification
