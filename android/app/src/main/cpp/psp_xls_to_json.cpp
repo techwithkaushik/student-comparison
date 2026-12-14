@@ -89,21 +89,86 @@ std::string lower(std::string value) {
 std::string json_quote(const std::string& value) {
     static const char hex[] = "0123456789abcdef";
     std::string out = "\"";
-    for (unsigned char ch : value) {
-        switch (ch) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\b': out += "\\b"; break;
-            case '\f': out += "\\f"; break;
-            case '\n': out += "\\n"; break;
-            case '\r': out += "\\r"; break;
-            case '\t': out += "\\t"; break;
-            default:
-                if (ch < 0x20) {
-                    out += "\\u00";
-                    out.push_back(hex[ch >> 4]);
-                    out.push_back(hex[ch & 15]);
-                } else out.push_back(static_cast<char>(ch));
+    const auto append_escape = [&out](unsigned int codepoint) {
+        static const char digits[] = "0123456789abcdef";
+        const auto append_unit = [&out](unsigned int unit) {
+            out += "\\u";
+            out.push_back(digits[(unit >> 12) & 15]);
+            out.push_back(digits[(unit >> 8) & 15]);
+            out.push_back(digits[(unit >> 4) & 15]);
+            out.push_back(digits[unit & 15]);
+        };
+        if (codepoint <= 0xffff) {
+            append_unit(codepoint);
+        } else {
+            codepoint -= 0x10000;
+            append_unit(0xd800 + (codepoint >> 10));
+            append_unit(0xdc00 + (codepoint & 0x3ff));
+        }
+    };
+
+    // JNI NewStringUTF expects Modified UTF-8, not arbitrary UTF-8. Emit
+    // non-ASCII input as JSON Unicode escapes so the returned JSON is ASCII
+    // and Dart reconstructs Hindi and other Unicode text without corruption.
+    for (size_t i = 0; i < value.size();) {
+        const unsigned char first = static_cast<unsigned char>(value[i]);
+        if (first < 0x80) {
+            switch (first) {
+                case '"': out += "\\\""; break;
+                case '\\': out += "\\\\"; break;
+                case '\b': out += "\\b"; break;
+                case '\f': out += "\\f"; break;
+                case '\n': out += "\\n"; break;
+                case '\r': out += "\\r"; break;
+                case '\t': out += "\\t"; break;
+                default:
+                    if (first < 0x20) {
+                        out += "\\u00";
+                        out.push_back(hex[first >> 4]);
+                        out.push_back(hex[first & 15]);
+                    } else {
+                        out.push_back(static_cast<char>(first));
+                    }
+            }
+            ++i;
+            continue;
+        }
+
+        unsigned int codepoint = 0;
+        size_t count = 0;
+        if (first >= 0xc2 && first <= 0xdf) {
+            codepoint = first & 0x1f;
+            count = 2;
+        } else if (first >= 0xe0 && first <= 0xef) {
+            codepoint = first & 0x0f;
+            count = 3;
+        } else if (first >= 0xf0 && first <= 0xf4) {
+            codepoint = first & 0x07;
+            count = 4;
+        }
+
+        bool valid = count != 0 && i + count <= value.size();
+        for (size_t j = 1; valid && j < count; ++j) {
+            const unsigned char continuation =
+                static_cast<unsigned char>(value[i + j]);
+            if ((continuation & 0xc0) != 0x80) {
+                valid = false;
+            } else {
+                codepoint = (codepoint << 6) | (continuation & 0x3f);
+            }
+        }
+        if (valid) {
+            valid = !((count == 3 && codepoint < 0x800) ||
+                      (count == 4 && codepoint < 0x10000) ||
+                      (codepoint >= 0xd800 && codepoint <= 0xdfff) ||
+                      codepoint > 0x10ffff);
+        }
+        if (!valid) {
+            append_escape(0xfffd);
+            ++i;
+        } else {
+            append_escape(codepoint);
+            i += count;
         }
     }
     out.push_back('"');
