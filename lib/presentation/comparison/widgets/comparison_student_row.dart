@@ -19,6 +19,7 @@ class ComparisonStudentRow extends StatelessWidget {
   final String rteText;
   final String remark;
   final VoidCallback onRemarkTap;
+  final VoidCallback? onPspEdit;
 
   const ComparisonStudentRow({
     super.key,
@@ -29,6 +30,7 @@ class ComparisonStudentRow extends StatelessWidget {
     required this.rteText,
     required this.remark,
     required this.onRemarkTap,
+    this.onPspEdit,
   });
 
   void _openDetails(BuildContext context, String side) {
@@ -153,6 +155,13 @@ class ComparisonStudentRow extends StatelessWidget {
                         style: TextStyle(fontSize: 7.5, fontStyle: FontStyle.italic, color: scheme.onSurfaceVariant),
                       ),
                     ),
+                  ),
+                if (p != null && onPspEdit != null)
+                  IconButton(
+                    tooltip: 'Edit PSP draft',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onPspEdit,
+                    icon: Icon(Icons.edit_outlined, size: 18, color: scheme.primary),
                   ),
                 IconButton(
                   tooltip: hasRemark ? 'Edit' : 'Add',
