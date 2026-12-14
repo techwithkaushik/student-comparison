@@ -30,7 +30,8 @@ on:
 
 concurrency:
   group: flutter-android-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Queue newer pushes instead of cancelling an in-flight ARM32 release build.
+  cancel-in-progress: false
 
 jobs:
   build:
