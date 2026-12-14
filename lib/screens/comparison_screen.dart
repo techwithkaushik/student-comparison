@@ -453,6 +453,7 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
                             remark: _remarkFor(row)?['remark']?.toString() ?? '',
                             onRemarkTap: () => _editRemark(row),
                             onPspEdit: row.psp == null ? null : () => _editPspDraft(row.psp!),
+                            hasPspDraft: row.psp != null && _pspDrafts.containsKey(row.psp!.nicId),
                           );
                         },
                       ),
