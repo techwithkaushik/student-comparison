@@ -45,12 +45,17 @@ Android bridge status:
 - `NativePspXlsParser.parseReport` in
   `lib/services/native_psp_xls_parser.dart` sends the report bytes to Android,
   decodes the returned JSON, and rejects malformed top-level/row structures.
-- The Android app Gradle/CMake integration is still outstanding. The current
-  repository tree has no active `android/app/build.gradle(.kts)` or Android
-  Gradle settings files; `files/build.gradle.kts` is only a loose backup and
-  must not be assumed to participate in builds. Until the real Android project
-  Gradle structure is restored and the CMake target is wired, the bridge will
-  report that the native library is unavailable.
+- The repository keeps its Android Gradle and host-activity source templates
+  under `files/`. The Android CI workflow generates the Flutter Android
+  scaffold, copies `files/build.gradle.kts`, `files/proguard-rules.pro`, and
+  `files/MainActivity.java` into the generated project, then verifies that
+  CMake and the JNI bridge are wired before building.
+- The C++ parser searches for the actual header row containing the exact
+  `Student NIC ID` field instead of assuming the first HTML table row is the
+  header. It skips rows with a different cell count, empty NIC IDs, and repeated
+  page headers. This is intentionally conservative to prevent malformed rows
+  from reaching the SQLite replacement step.
 - The parser currently handles HTML-table `.xls` reports with `tr`, `td`, and
-  `th` cells; it is not a general binary Excel XLS/XLSX parser. Verify the
-  actual portal response format and column headers before production sync.
+  `th` cells; it is not a general binary Excel XLS/XLSX parser. The authenticated
+  PSP report response and its exact header spelling still need verification
+  against a real portal session before production sync can be enabled.
