@@ -85,7 +85,11 @@ std::string strip_tags(const std::string& input) {
             continue;
         }
         if (ch == '>' && in_tag) {
-            const std::string name = lower(tag);
+            std::string name = tag;
+            for (char& value : name) {
+                value = static_cast<char>(
+                    std::tolower(static_cast<unsigned char>(value)));
+            }
             // Preserve boundaries where HTML layout tags separate visible text.
             if (name.rfind("br", 0) == 0 || name.rfind("/div", 0) == 0 ||
                 name.rfind("/p", 0) == 0 || name.rfind("/li", 0) == 0 ||
