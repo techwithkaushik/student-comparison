@@ -32,6 +32,7 @@ class ComparisonDashboardScreen extends StatefulWidget {
 class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
   ComparisonBloc get _bloc => context.read<ComparisonBloc>();
   final TextEditingController _searchController = TextEditingController();
+  final Map<String, Map<String, String>> _pspDrafts = <String, Map<String, String>>{};
   Timer? _searchDebounce;
 
   List<ComparisonRow> get _rows => _bloc.state.rows;
@@ -222,11 +223,12 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
         ),
       );
       if (draft == null || !mounted) return;
-      // Keep the prepared values transient for now. Portal field names and the
-      // authenticated Save response must be verified before enabling submission.
+      // Keep the prepared values in screen memory only. They are discarded when
+      // this screen is closed and never written to SQLite.
+      setState(() => _pspDrafts[student.nicId] = Map<String, String>.from(draft));
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('PSP draft prepared. SQLite data remains unchanged; portal submission is not enabled yet.'),
+          content: Text('PSP draft prepared in memory. SQLite data remains unchanged; portal submission is not enabled yet.'),
           duration: Duration(seconds: 4),
         ),
       );
