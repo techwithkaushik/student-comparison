@@ -67,3 +67,25 @@ Android bridge status:
   `th` cells; it is not a general binary Excel XLS/XLSX parser. The authenticated
   PSP report response and its exact header spelling still need verification
   against a real portal session before production sync can be enabled.
+
+
+## Native parser hardening and host tests
+
+The HTML parser now decodes decimal and hexadecimal numeric character
+references into UTF-8 before JSON escaping. Valid Unicode scalar values,
+including Hindi characters such as `&#2361;` and `&#x939;`, are preserved;
+surrogate code points and out-of-range references remain literal rather than
+being converted into invalid UTF-8. Header matching collapses embedded
+whitespace, so a header split by an HTML `<br>` can still match
+`Student NIC ID`. Basic HTML line/block boundaries (`br`, closing
+`div`, `p`, `li`, and `tr`) are retained as spaces to avoid joining
+neighboring words.
+
+A host-side C++ regression test lives at
+`test/native_psp_xls_parser_host_test.cpp`. It compiles the same single
+`.cpp` implementation with the JNI wrapper disabled and checks decimal and
+hex Unicode entities, split headers, line-break spacing, and invalid Unicode
+references. The Android workflow runs this host test before Flutter setup.
+This provides a real C++ parser check without requiring an Android device;
+the full Android NDK build and authenticated PSP report compatibility still
+need their own CI/device and portal verification.
