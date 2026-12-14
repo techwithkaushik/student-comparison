@@ -1,4 +1,6 @@
+#ifndef PSP_XLS_PARSER_HOST_TEST
 #include <jni.h>
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -337,6 +339,7 @@ std::string parse_table(const std::string& html) {
 
 }  // namespace
 
+#ifndef PSP_XLS_PARSER_HOST_TEST
 // JNI is intentionally implemented in this single .cpp file; no custom .h
 // is needed. Keep the package-independent Java native method name stable.
 extern "C" JNIEXPORT jstring JNICALL
@@ -353,3 +356,5 @@ Java_org_techwithkaushik_student_1comparison_MainActivity_parsePspXlsToJson(
     const std::string json = parse_table(html);
     return env->NewStringUTF(json.c_str());
 }
+
+#endif  // PSP_XLS_PARSER_HOST_TEST
