@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../services/portal_reports.dart';
+
 class AppDatabase {
   AppDatabase._();
 
@@ -620,6 +622,8 @@ class AppDatabase {
 
     final psp = _text(rows.first['psp_code']);
     final udise = _text(rows.first['udise_code']);
+    final report = await pspReportFile(profileId);
+    if (await report.exists()) await report.delete();
     await db.transaction((txn) async {
       await txn.delete(
         'student_remarks',

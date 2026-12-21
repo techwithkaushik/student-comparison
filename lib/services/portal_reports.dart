@@ -67,10 +67,14 @@ List<Map<String, dynamic>> udiseStudents(Uint8List bytes, String code) {
   return rows;
 }
 
-Future<void> savePspReport(String profileId, Uint8List bytes) async {
+Future<File> pspReportFile(String profileId) async {
   final root = await getApplicationSupportDirectory();
   final key = base64Url.encode(utf8.encode(profileId));
-  final file = File('${root.path}/psp_$key.xls');
+  return File('${root.path}/psp_$key.xls');
+}
+
+Future<void> savePspReport(String profileId, Uint8List bytes) async {
+  final file = await pspReportFile(profileId);
   final pending = File('${file.path}.part');
   try {
     await pending.writeAsBytes(bytes, flush: true);

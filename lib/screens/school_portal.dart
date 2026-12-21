@@ -54,7 +54,8 @@ class PortalButtons extends StatelessWidget {
 }
 
 class _PortalPage extends StatefulWidget {
-  const _PortalPage({required this.portal, required this.profile});
+  const _PortalPage({required this.portal, required this.profile, this.windowId});
+  final int? windowId;
   final SchoolPortal portal;
   final Map<String, dynamic> profile;
   String get school => profile['schoolName']?.toString() ?? 'School';
@@ -258,9 +259,13 @@ class _PortalPageState extends State<_PortalPage> {
             fit: StackFit.expand,
             children: [
               InAppWebView(
-                initialUrlRequest: URLRequest(url: WebUri(portal.login.toString())),
+                windowId: widget.windowId,
+                initialUrlRequest: widget.windowId == null
+                    ? URLRequest(url: WebUri(portal.login.toString()))
+                    : null,
                 initialSettings: InAppWebViewSettings(
-                  incognito: true,
+                  incognito: widget.windowId == null,
+                  supportMultipleWindows: portal == SchoolPortal.udise,
                   useOnDownloadStart: true,
                   useShouldOverrideUrlLoading: true,
                   useWideViewPort: true,
@@ -271,6 +276,27 @@ class _PortalPageState extends State<_PortalPage> {
                   allowFileAccess: false,
                   allowContentAccess: false,
                 ),
+                onCreateWindow: (_, action) async {
+                  final target = action.request.url;
+                  if (busy || !mounted || portal != SchoolPortal.udise ||
+                      (target != null && target.toString() != 'about:blank' &&
+                          !portal.allows(target))) {
+                    return false;
+                  }
+                  Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => _PortalPage(
+                      portal: portal,
+                      profile: widget.profile,
+                      windowId: action.windowId,
+                    ),
+                  ));
+                  return true;
+                },
+                onCloseWindow: (_) {
+                  if (mounted && !busy && ModalRoute.of(context)?.isCurrent == true) {
+                    Navigator.pop(context);
+                  }
+                },
                 onDownloadStartRequest: (_, request) => sync(() => readDownload(request)),
                 onWebViewCreated: (controller) => browser = controller,
                 shouldOverrideUrlLoading: (_, action) async {
@@ -286,6 +312,7 @@ class _PortalPageState extends State<_PortalPage> {
                 },
                 onLoadStart: (controller, url) {
                   if (!mounted) return;
+                  if (widget.windowId != null && url.toString() == 'about:blank') return;
                   if (!portal.allows(url)) {
                     controller.stopLoading();
                     showError();
