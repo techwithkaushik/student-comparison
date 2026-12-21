@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -5,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import '../database/database.dart';
 import '../services/native_psp_xls_parser.dart';
 import '../services/portal_reports.dart';
+import '../services/udise_profile.dart';
 import '../services/psp_sync_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -124,6 +126,57 @@ class _PortalPageState extends State<_PortalPage> {
     return utf8.encode(text as String);
   }
 
+  Future<void> syncProfile() async {
+    final web = browser;
+    if (busy || web == null || psp) return;
+    setState(() => busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      if (!widget.portal.allows(await web.getUrl())) return;
+      final raw = await web.evaluateJavascript(
+        source: 'window.readUdiseStudent?.() ?? null',
+      );
+      if (!mounted) return;
+      if (raw is! String || raw.isEmpty) {
+        messenger.showSnackBar(const SnackBar(
+          content: Text('Open Student List → Edit Profile and wait for the student details to load.'),
+        ));
+        return;
+      }
+      final code = widget.profile['udiseCode'].toString().trim();
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      final student = studentProfile(data, code);
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Sync this student?'),
+          content: Text("${student['studentName']} · ID ${student['studentId']}\n"
+              "${widget.school} · $code\n\n"
+              "Check the student and school. Only this local profile will be updated."),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Sync')),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      await AppDatabase.instance.syncUdiseProfile(
+        widget.profile['id'].toString(), code, student,
+      );
+      if (mounted) {
+        messenger.showSnackBar(const SnackBar(content: Text('Student profile synced')));
+      }
+    } catch (_) {
+      if (mounted) {
+        messenger.showSnackBar(const SnackBar(
+          content: Text('Profile sync failed. Check the school, student ID and PEN.'),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> sync(Future<Uint8List?> Function() source) async {
     if (busy || !mounted) return;
     setState(() => busy = true);
@@ -240,6 +293,12 @@ class _PortalPageState extends State<_PortalPage> {
               : Wrap(
                   alignment: WrapAlignment.spaceEvenly,
                   children: [
+                    if (!psp)
+                      FilledButton.tonalIcon(
+                        icon: const Icon(Icons.person_outline),
+                        label: const Text('Sync Edit Profile'),
+                        onPressed: syncProfile,
+                      ),
                     TextButton.icon(
                       icon: const Icon(Icons.file_open_outlined),
                       label: Text(psp ? 'Sync XLS file' : 'Sync JSON file'),
@@ -260,6 +319,13 @@ class _PortalPageState extends State<_PortalPage> {
             children: [
               InAppWebView(
                 windowId: widget.windowId,
+                initialUserScripts: psp ? null : UnmodifiableListView<UserScript>([
+                  UserScript(
+                    source: udiseProfileScript,
+                    injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                    forMainFrameOnly: true,
+                  ),
+                ]),
                 initialUrlRequest: widget.windowId == null
                     ? URLRequest(url: WebUri(portal.login.toString()))
                     : null,
