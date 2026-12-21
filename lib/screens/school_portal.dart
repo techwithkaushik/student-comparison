@@ -387,7 +387,7 @@ class _PortalPageState extends State<_PortalPage> {
                     return false;
                   }
                   final opener = await controller.getUrl();
-                  if (!mounted || !portal.allows(opener) ||
+                  if (!context.mounted || !portal.allows(opener) ||
                       ModalRoute.of(context)?.isCurrent != true) {
                     return false;
                   }
