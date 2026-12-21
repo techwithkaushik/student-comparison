@@ -44,7 +44,9 @@ enum SchoolPortal {
 
   Uri? secureRedirect(Uri? url) {
     if (this != udise || url == null || url.scheme != 'http' ||
-        url.port != 80 || url.userInfo.isNotEmpty) return null;
+        url.port != 80 || url.userInfo.isNotEmpty) {
+      return null;
+    }
     final secure = url.replace(scheme: 'https', port: 443);
     return allows(secure) ? secure : null;
   }
