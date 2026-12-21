@@ -18,6 +18,23 @@ void main() {
     expect(SchoolPortal.psp.allows(SchoolPortal.udise.login), isFalse);
   });
 
+  test('Only UDISE child windows may start blank before SSO', () {
+    final blank = Uri.parse('about:blank');
+    const portal = SchoolPortal.udise;
+    expect(portal.allowsNavigation(blank, child: true), isTrue);
+    expect(portal.allowsNavigation(blank, child: false), isFalse);
+    expect(SchoolPortal.psp.allowsNavigation(blank, child: true), isFalse);
+    expect(portal.allows(blank), isFalse);
+    for (final url in ['https://sdms.udiseplus.gov.in/one-view/dashboard',
+      'https://auth.udiseplus.gov.in/login']) {
+      expect(portal.allowsNavigation(Uri.parse(url), child: true), isTrue);
+    }
+    for (final url in ['javascript:void(0)', 'about:blank?redirect=1',
+      'https://sdms.udiseplus.gov.in.example.org/', 'intent://outside']) {
+      expect(portal.allowsNavigation(Uri.parse(url), child: true), isFalse);
+    }
+  });
+
   testWidgets('Both logins fit on narrow school cards', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(

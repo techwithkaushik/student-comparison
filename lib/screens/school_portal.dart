@@ -29,6 +29,10 @@ enum SchoolPortal {
       uri.userInfo.isEmpty &&
       (uri.host == domain || uri.host.endsWith('.$domain'));
 
+  // A new Student Module window may start blank before the SSO redirect.
+  bool allowsNavigation(Uri? uri, {required bool child}) =>
+      allows(uri) || (this == udise && child && uri?.toString() == 'about:blank');
+
   Future<void> open(BuildContext context, Map<String, dynamic> profile) async {
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => _PortalPage(portal: this, profile: profile),
@@ -74,6 +78,31 @@ class _PortalPageState extends State<_PortalPage> {
 
   bool busy = false;
   bool get psp => widget.portal == SchoolPortal.psp;
+
+  Future<void> openBrowserTab() async {
+    final proceed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Open UDISE+ in a browser tab?'),
+        content: const Text('Sign in again in the browser if prompted. Edit Profile sync works only in the app WebView. You can import a downloaded JSON file here.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Open')),
+        ],
+      ),
+    );
+    if (!mounted || proceed != true) return;
+    try {
+      // Start a separate login without passing cookies or a callback URL.
+      await ChromeSafariBrowser().open(url: WebUri(widget.portal.login.toString()));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No compatible browser tab available.')),
+        );
+      }
+    }
+  }
 
   Future<Uint8List?> pickReport() async {
     final result = await FilePicker.platform.pickFiles(
@@ -275,6 +304,12 @@ class _PortalPageState extends State<_PortalPage> {
             ],
           ),
           actions: [
+            if (!psp)
+              IconButton(
+                tooltip: 'Open UDISE+ in browser tab',
+                icon: const Icon(Icons.open_in_browser),
+                onPressed: busy ? null : openBrowserTab,
+              ),
             IconButton(
               tooltip: 'Reload',
               icon: const Icon(Icons.refresh),
@@ -331,6 +366,8 @@ class _PortalPageState extends State<_PortalPage> {
                     : null,
                 initialSettings: InAppWebViewSettings(
                   incognito: widget.windowId == null,
+                  javaScriptCanOpenWindowsAutomatically: !psp,
+                  domStorageEnabled: true,
                   supportMultipleWindows: portal == SchoolPortal.udise,
                   useOnDownloadStart: true,
                   useShouldOverrideUrlLoading: true,
@@ -342,11 +379,16 @@ class _PortalPageState extends State<_PortalPage> {
                   allowFileAccess: false,
                   allowContentAccess: false,
                 ),
-                onCreateWindow: (_, action) async {
+                onCreateWindow: (controller, action) async {
                   final target = action.request.url;
-                  if (busy || !mounted || portal != SchoolPortal.udise ||
-                      (target != null && target.toString() != 'about:blank' &&
-                          !portal.allows(target))) {
+                  if (psp || busy || !mounted ||
+                      (target != null && target.toString().isNotEmpty &&
+                          !portal.allowsNavigation(target, child: true))) {
+                    return false;
+                  }
+                  final opener = await controller.getUrl();
+                  if (!mounted || !portal.allows(opener) ||
+                      ModalRoute.of(context)?.isCurrent != true) {
                     return false;
                   }
                   Navigator.of(context).push(MaterialPageRoute<void>(
@@ -366,7 +408,9 @@ class _PortalPageState extends State<_PortalPage> {
                 onDownloadStartRequest: (_, request) => sync(() => readDownload(request)),
                 onWebViewCreated: (controller) => browser = controller,
                 shouldOverrideUrlLoading: (_, action) async {
-                  if (!action.isForMainFrame || portal.allows(action.request.url)) {
+                  if (!action.isForMainFrame ||
+                      portal.allowsNavigation(action.request.url,
+                          child: widget.windowId != null)) {
                     return NavigationActionPolicy.ALLOW;
                   }
                   if (mounted) {
@@ -378,15 +422,14 @@ class _PortalPageState extends State<_PortalPage> {
                 },
                 onLoadStart: (controller, url) {
                   if (!mounted) return;
-                  if (widget.windowId != null && url.toString() == 'about:blank') return;
-                  if (!portal.allows(url)) {
+                  if (!portal.allowsNavigation(url, child: widget.windowId != null)) {
                     controller.stopLoading();
                     showError();
                     return;
                   }
                   setState(() {
                     failed = false;
-                    host = url!.host;
+                    host = url!.host.isEmpty ? portal.domain : url.host;
                     progress = 0;
                   });
                 },
