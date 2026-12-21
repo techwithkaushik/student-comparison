@@ -73,6 +73,13 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
     return out;
   }
 
+  Future<void> _openPortal(SchoolPortal portal) async {
+    final profile = await _bloc.getActiveSchoolProfile();
+    if (!mounted || profile == null) return;
+    await portal.open(context, profile);
+    if (mounted) await _bloc.load();
+  }
+
   Future<void> _importJson(bool pspImport) async {
     try {
       final result = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['json'], withData: true);
@@ -370,8 +377,8 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
                   tooltip: 'Import / Export',
                   onSelected: (value) {
                     switch (value) {
-                      case 'psp': SchoolPortal.psp.open(context, widget.schoolName); break;
-                      case 'udise': SchoolPortal.udise.open(context, widget.schoolName); break;
+                      case 'psp': _openPortal(SchoolPortal.psp); break;
+                      case 'udise': _openPortal(SchoolPortal.udise); break;
                       case 'import_psp': _importJson(true); break;
                       case 'import_udise': _importJson(false); break;
                       case 'import_legacy_remarks': _importLegacyRemarks(); break;

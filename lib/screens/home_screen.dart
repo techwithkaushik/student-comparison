@@ -702,7 +702,12 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 8),
               _codeLine(Icons.confirmation_number_outlined, 'UDISE Code', profile['udiseCode']?.toString() ?? ''),
               const SizedBox(height: 14),
-              PortalButtons(school: profile['schoolName']?.toString() ?? 'School'),
+              PortalButtons(
+                onOpen: (portal) async {
+                  await portal.open(context, profile);
+                  if (mounted) _refreshDashboardStats();
+                },
+              ),
               const SizedBox(height: 14),
               _schoolDashboard(profile),
               const SizedBox(height: 14),

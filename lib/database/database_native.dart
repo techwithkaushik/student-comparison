@@ -663,7 +663,7 @@ class AppDatabase {
     return profile;
   }
 
-  Future<void> replacePspRows(List<Map<String, dynamic>> rows) async {
+  Future<void> replacePspRows(List<Map<String, dynamic>> rows, {String? profileId}) async {
     // Validate before opening the destructive replace transaction. This guard
     // also protects direct JSON-import callers that bypass PspSyncService.
     if (rows.isEmpty) {
@@ -686,7 +686,9 @@ class AppDatabase {
     }
 
     final db = await database;
-    final profile = await _requireActiveProfile();
+    final profile = profileId == null
+        ? await _requireActiveProfile()
+        : (await getSchoolProfiles()).firstWhere((p) => p['id'].toString() == profileId);
     final schoolProfileId = _text(profile['id']);
     final schoolPspId = _text(profile['pspCode']);
 
@@ -732,9 +734,11 @@ class AppDatabase {
     });
   }
 
-  Future<void> replaceUdiseRows(List<Map<String, dynamic>> rows) async {
+  Future<void> replaceUdiseRows(List<Map<String, dynamic>> rows, {String? profileId}) async {
     final db = await database;
-    final profile = await _requireActiveProfile();
+    final profile = profileId == null
+        ? await _requireActiveProfile()
+        : (await getSchoolProfiles()).firstWhere((p) => p['id'].toString() == profileId);
     final schoolProfileId = _text(profile['id']);
     final schoolUdiseCode = _text(profile['udiseCode']);
 

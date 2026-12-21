@@ -1,3 +1,11 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import '../database/database.dart';
+import '../services/native_psp_xls_parser.dart';
+import '../services/portal_reports.dart';
+import '../services/psp_sync_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
@@ -19,16 +27,16 @@ enum SchoolPortal {
       uri.userInfo.isEmpty &&
       (uri.host == domain || uri.host.endsWith('.$domain'));
 
-  void open(BuildContext context, String school) {
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => _PortalPage(portal: this, school: school),
+  Future<void> open(BuildContext context, Map<String, dynamic> profile) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => _PortalPage(portal: this, profile: profile),
     ));
   }
 }
 
 class PortalButtons extends StatelessWidget {
-  const PortalButtons({super.key, required this.school});
-  final String school;
+  const PortalButtons({super.key, required this.onOpen});
+  final ValueChanged<SchoolPortal> onOpen;
 
   @override
   Widget build(BuildContext context) => Wrap(
@@ -37,7 +45,7 @@ class PortalButtons extends StatelessWidget {
         children: [
           for (final portal in SchoolPortal.values)
             FilledButton.tonalIcon(
-              onPressed: () => portal.open(context, school),
+              onPressed: () => onOpen(portal),
               icon: const Icon(Icons.login, size: 18),
               label: Text('${portal.label} Login'),
             ),
@@ -46,9 +54,10 @@ class PortalButtons extends StatelessWidget {
 }
 
 class _PortalPage extends StatefulWidget {
-  const _PortalPage({required this.portal, required this.school});
+  const _PortalPage({required this.portal, required this.profile});
   final SchoolPortal portal;
-  final String school;
+  final Map<String, dynamic> profile;
+  String get school => profile['schoolName']?.toString() ?? 'School';
 
   @override
   State<_PortalPage> createState() => _PortalPageState();
@@ -60,7 +69,126 @@ class _PortalPageState extends State<_PortalPage> {
   int progress = 0;
   bool failed = false;
 
+  bool busy = false;
+  bool get psp => widget.portal == SchoolPortal.psp;
+
+  Future<Uint8List?> pickReport() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: [psp ? 'xls' : 'json'],
+      withData: true,
+    );
+    return result?.files.single.bytes;
+  }
+
+  Future<Uint8List> readDownload(DownloadStartRequest request) async {
+    final url = request.url;
+    if (url.scheme == 'blob') {
+      final page = await browser!.getUrl();
+      if (!widget.portal.allows(page) ||
+          Uri.parse(url.toString().substring(5)).origin != page!.origin) {
+        throw const FormatException('Invalid download origin');
+      }
+      final result = await browser!.callAsyncJavaScript(
+        arguments: {'source': url.toString(), 'limit': maxReportSize},
+        functionBody: '''
+          const blob = await (await fetch(source)).blob();
+          if (blob.size > limit) return null;
+          return await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result.split(',')[1]);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+        ''',
+      );
+      return base64Decode(result!.value as String);
+    }
+    if (!widget.portal.allows(url)) throw const FormatException('Invalid URL');
+    final cookies = await CookieManager.instance().getCookies(url: url);
+    return downloadReportBytes(
+      Uri.parse(url.toString()),
+      cookies.map((c) => '${c.name}=${c.value}').join('; '),
+      request.userAgent,
+    );
+  }
+
+  Future<Uint8List> currentJson() async {
+    if (!widget.portal.allows(await browser!.getUrl())) {
+      throw const FormatException('Invalid origin');
+    }
+    final text = await browser!.evaluateJavascript(
+      source: 'document.body.innerText',
+    );
+    return utf8.encode(text as String);
+  }
+
+  Future<void> sync(Future<Uint8List?> Function() source) async {
+    if (busy || !mounted) return;
+    setState(() => busy = true);
+    final profile = widget.profile;
+    final id = profile['id'].toString();
+    final code = profile[psp ? 'pspCode' : 'udiseCode']?.toString().trim() ?? '';
+    final label = widget.portal.label;
+    final db = AppDatabase.instance;
+    var saved = false;
+    try {
+      final bytes = await source();
+      if (!mounted || bytes == null) return;
+      if (bytes.isEmpty || bytes.length > maxReportSize || code.isEmpty) {
+        throw const FormatException('Invalid report');
+      }
+
+      Future<void> replace(List<Map<String, dynamic>> rows) async {
+        if (!mounted) return;
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text('Sync ${rows.length} $label students?'),
+            content: Text('${widget.school} · $code\n\nConfirm this is the full report for this school. It will replace all existing $label students for this profile.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+              FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Sync')),
+            ],
+          ),
+        );
+        if (!mounted || confirmed != true) return;
+        if (psp) {
+          await savePspReport(id, bytes);
+          await db.replacePspRows(rows, profileId: id);
+        } else {
+          await db.replaceUdiseRows(rows, profileId: id);
+        }
+        saved = true;
+      }
+
+      if (psp) {
+        await PspSyncService(
+          downloadReport: () async => bytes,
+          parseReport: NativePspXlsParser().parseReport,
+          replaceRows: replace,
+        ).sync();
+      } else {
+        await replace(udiseStudents(bytes, code));
+      }
+      if (saved && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$label synced for ${widget.school}')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Sync failed. Select a complete $label ${psp ? "XLS" : "JSON"} student report up to 24 MB.'),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> back() async {
+    if (busy) return;
     final web = browser;
     if (web != null && await web.canGoBack()) {
       if (mounted) await web.goBack();
@@ -101,9 +229,29 @@ class _PortalPageState extends State<_PortalPage> {
             IconButton(
               tooltip: 'Close portal',
               icon: const Icon(Icons.close),
-              onPressed: () => Navigator.pop(context),
+              onPressed: busy ? null : () => Navigator.pop(context),
             ),
           ],
+        ),
+        bottomNavigationBar: SafeArea(
+          child: busy
+              ? const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator())
+              : Wrap(
+                  alignment: WrapAlignment.spaceEvenly,
+                  children: [
+                    TextButton.icon(
+                      icon: const Icon(Icons.file_open_outlined),
+                      label: Text(psp ? 'Sync XLS file' : 'Sync JSON file'),
+                      onPressed: () => sync(pickReport),
+                    ),
+                    if (!psp)
+                      TextButton.icon(
+                        icon: const Icon(Icons.sync),
+                        label: const Text('Sync open JSON'),
+                        onPressed: () => sync(currentJson),
+                      ),
+                  ],
+                ),
         ),
         body: SafeArea(
           child: Stack(
@@ -113,6 +261,7 @@ class _PortalPageState extends State<_PortalPage> {
                 initialUrlRequest: URLRequest(url: WebUri(portal.login.toString())),
                 initialSettings: InAppWebViewSettings(
                   incognito: true,
+                  useOnDownloadStart: true,
                   useShouldOverrideUrlLoading: true,
                   useWideViewPort: true,
                   loadWithOverviewMode: true,
@@ -122,6 +271,7 @@ class _PortalPageState extends State<_PortalPage> {
                   allowFileAccess: false,
                   allowContentAccess: false,
                 ),
+                onDownloadStartRequest: (_, request) => sync(() => readDownload(request)),
                 onWebViewCreated: (controller) => browser = controller,
                 shouldOverrideUrlLoading: (_, action) async {
                   if (!action.isForMainFrame || portal.allows(action.request.url)) {

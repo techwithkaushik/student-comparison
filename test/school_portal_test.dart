@@ -19,9 +19,9 @@ void main() {
   });
 
   testWidgets('Both logins fit on narrow school cards', (tester) async {
-    await tester.pumpWidget(const MaterialApp(
+    await tester.pumpWidget(MaterialApp(
       home: Scaffold(
-        body: SizedBox(width: 210, child: PortalButtons(school: 'School')),
+        body: SizedBox(width: 210, child: PortalButtons(onOpen: (_) {})),
       ),
     ));
     expect(find.text('PSP Login'), findsOneWidget);
