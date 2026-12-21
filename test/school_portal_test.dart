@@ -35,6 +35,19 @@ void main() {
     }
   });
 
+  test('Student module redirects use HTTPS and keep SSO details private', () {
+    const portal = SchoolPortal.udise;
+    final link = Uri.parse('http://sdms.udiseplus.gov.in/p2/?code=private#state');
+    expect(portal.secureRedirect(link),
+        Uri.parse('https://sdms.udiseplus.gov.in/p2/?code=private#state'));
+    expect(portal.blockedDestination(link), 'http://sdms.udiseplus.gov.in');
+    expect(portal.blockedDestination(Uri.parse('intent://secret#token')), 'intent: link');
+    expect(portal.secureRedirect(Uri.parse('http://udiseplus.gov.in.example.org')), isNull);
+    expect(portal.secureRedirect(Uri.parse('http://sdms.udiseplus.gov.in:9090')), isNull);
+    expect(portal.allowsNavigation(Uri.parse('about:blank#start'), child: true), isTrue);
+    expect(SchoolPortal.psp.secureRedirect(link), isNull);
+  });
+
   testWidgets('Both logins fit on narrow school cards', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(

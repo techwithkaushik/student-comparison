@@ -29,9 +29,29 @@ enum SchoolPortal {
       uri.userInfo.isEmpty &&
       (uri.host == domain || uri.host.endsWith('.$domain'));
 
+  // Only show a validated host or a protocol label, never SSO parameters.
+  String blockedDestination(Uri? url) {
+    if (url == null) return 'missing URL';
+    if (url.scheme == 'https' || url.scheme == 'http') {
+      if (RegExp(r'^[a-zA-Z0-9.-]+$').hasMatch(url.host)) {
+        return '${url.scheme}://${url.host}${url.hasPort ? ":${url.port}" : ""}';
+      }
+    }
+    return const {'about', 'blob', 'intent', 'data', 'javascript'}.contains(url.scheme)
+        ? '${url.scheme}: link'
+        : 'unsupported link';
+  }
+
+  Uri? secureRedirect(Uri? url) {
+    if (this != udise || url == null || url.scheme != 'http' ||
+        url.port != 80 || url.userInfo.isNotEmpty) return null;
+    final secure = url.replace(scheme: 'https', port: 443);
+    return allows(secure) ? secure : null;
+  }
+
   // A new Student Module window may start blank before the SSO redirect.
   bool allowsNavigation(Uri? uri, {required bool child}) =>
-      allows(uri) || (this == udise && child && uri?.toString() == 'about:blank');
+      allows(uri) || (this == udise && child && uri?.removeFragment().toString() == 'about:blank');
 
   Future<void> open(BuildContext context, Map<String, dynamic> profile) async {
     await Navigator.of(context).push(MaterialPageRoute<void>(
@@ -78,6 +98,32 @@ class _PortalPageState extends State<_PortalPage> {
 
   bool busy = false;
   bool get psp => widget.portal == SchoolPortal.psp;
+
+  // Android routes target=_blank links through the existing WebView when
+  // multiple windows are disabled. Keep the popup mode for window.opener SSO.
+  late bool sameTab = widget.windowId == null && !psp;
+
+  void blocked(Uri? url) {
+    if (!mounted) return;
+    final portal = widget.portal;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('Blocked ${portal.blockedDestination(url)}'),
+        duration: const Duration(seconds: 10),
+        action: psp ? null : SnackBarAction(label: 'Browser', onPressed: openBrowserTab),
+      ));
+  }
+
+  Future<void> toggleWindows() async {
+    final web = browser;
+    if (web == null || busy) return;
+    final settings = await web.getSettings();
+    if (!mounted || settings == null) return;
+    settings.supportMultipleWindows = sameTab;
+    await web.setSettings(settings: settings);
+    if (mounted) setState(() => sameTab = !sameTab);
+  }
 
   Future<void> openBrowserTab() async {
     final proceed = await showDialog<bool>(
@@ -328,6 +374,12 @@ class _PortalPageState extends State<_PortalPage> {
               : Wrap(
                   alignment: WrapAlignment.spaceEvenly,
                   children: [
+                    if (!psp && widget.windowId == null)
+                      TextButton.icon(
+                        onPressed: toggleWindows,
+                        icon: Icon(sameTab ? Icons.tab : Icons.open_in_new),
+                        label: Text(sameTab ? 'Same tab' : 'Popups'),
+                      ),
                     if (!psp)
                       FilledButton.tonalIcon(
                         icon: const Icon(Icons.person_outline),
@@ -368,7 +420,7 @@ class _PortalPageState extends State<_PortalPage> {
                   incognito: widget.windowId == null,
                   javaScriptCanOpenWindowsAutomatically: !psp,
                   domStorageEnabled: true,
-                  supportMultipleWindows: portal == SchoolPortal.udise,
+                  supportMultipleWindows: !psp && !sameTab,
                   useOnDownloadStart: true,
                   useShouldOverrideUrlLoading: true,
                   useWideViewPort: true,
@@ -381,9 +433,11 @@ class _PortalPageState extends State<_PortalPage> {
                 ),
                 onCreateWindow: (controller, action) async {
                   final target = action.request.url;
-                  if (psp || busy || !mounted ||
-                      (target != null && target.toString().isNotEmpty &&
-                          !portal.allowsNavigation(target, child: true))) {
+                  if (psp || busy || !mounted) return false;
+                  if (target != null && target.toString().isNotEmpty &&
+                      !portal.allowsNavigation(target, child: true) &&
+                      portal.secureRedirect(target) == null) {
+                    blocked(target);
                     return false;
                   }
                   final opener = await controller.getUrl();
@@ -407,23 +461,27 @@ class _PortalPageState extends State<_PortalPage> {
                 },
                 onDownloadStartRequest: (_, request) => sync(() => readDownload(request)),
                 onWebViewCreated: (controller) => browser = controller,
-                shouldOverrideUrlLoading: (_, action) async {
-                  if (!action.isForMainFrame ||
-                      portal.allowsNavigation(action.request.url,
-                          child: widget.windowId != null)) {
+                shouldOverrideUrlLoading: (controller, action) async {
+                  final target = action.request.url;
+                  if (!action.isForMainFrame || portal.allowsNavigation(target,
+                      child: sameTab || widget.windowId != null)) {
                     return NavigationActionPolicy.ALLOW;
                   }
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Link outside this portal blocked')),
+                  final secure = portal.secureRedirect(target);
+                  if (secure != null && (action.request.method ?? 'GET') == 'GET') {
+                    await controller.loadUrl(
+                      urlRequest: URLRequest(url: WebUri(secure.toString())),
                     );
+                  } else {
+                    blocked(target);
                   }
                   return NavigationActionPolicy.CANCEL;
                 },
                 onLoadStart: (controller, url) {
                   if (!mounted) return;
-                  if (!portal.allowsNavigation(url, child: widget.windowId != null)) {
+                  if (!portal.allowsNavigation(url, child: sameTab || widget.windowId != null)) {
                     controller.stopLoading();
+                    blocked(url);
                     showError();
                     return;
                   }
