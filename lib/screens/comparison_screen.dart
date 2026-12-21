@@ -1,3 +1,4 @@
+import 'school_portal.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -369,6 +370,8 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
                   tooltip: 'Import / Export',
                   onSelected: (value) {
                     switch (value) {
+                      case 'psp': SchoolPortal.psp.open(context, widget.schoolName); break;
+                      case 'udise': SchoolPortal.udise.open(context, widget.schoolName); break;
                       case 'import_psp': _importJson(true); break;
                       case 'import_udise': _importJson(false); break;
                       case 'import_legacy_remarks': _importLegacyRemarks(); break;
@@ -379,6 +382,9 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
                     }
                   },
                   itemBuilder: (_) => [
+                    for (final portal in SchoolPortal.values)
+                      PopupMenuItem(value: portal.name, child: Text('${portal.label} Login')),
+                    const PopupMenuDivider(),
                     const PopupMenuItem(value: 'import_psp', child: Text('Import PSP JSON')),
                     const PopupMenuItem(value: 'import_udise', child: Text('Import UDISE JSON')),
                     if (!kIsWeb) const PopupMenuItem(value: 'import_legacy_remarks', child: Text('Import remarks from old database')),
