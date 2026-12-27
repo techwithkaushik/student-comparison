@@ -48,50 +48,119 @@ class ComparisonDetailsDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final isPsp = side == 'PSP';
-    final source = isPsp ? row.psp?.raw : row.udise?.raw;
-    final fields = visibleFields(source ?? const {}).entries.toList();
-    final name = isPsp ? row.psp?.studentName : row.udise?.studentName;
+    final accent = isPsp ? scheme.primary : Colors.green.shade700;
+    final raw = visibleFields((isPsp ? row.psp?.raw : row.udise?.raw) ?? const {});
+    final keys = raw.keys.toList();
     final extra = <String>{};
     if (row.psp != null && row.udise != null) {
       for (final field in sharedFields(row.psp!,row.udise!)) {
-        if (field.mismatch) extra.add(isPsp ? field.pspKey : field.udiseKey);
+        if (!field.mismatch) continue;
+        final key = isPsp ? field.pspKey : field.udiseKey;
+        extra.add(key);
       }
     }
+    final name = isPsp ? row.psp?.studentName : row.udise?.studentName;
+
     return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 12,vertical: 22),
-      clipBehavior: Clip.antiAlias,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
       child: SizedBox(
-        width: 640, height: MediaQuery.sizeOf(context).height * .87,
-        child: Column(children: [
-          ColoredBox(
-            color: scheme.primaryContainer,
-            child: ListTile(
-              title: Text(name ?? 'Student', style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text('$side  ·  ${_statusLabel(row.type)}  ·  ${row.score}%'),
-              trailing: IconButton(tooltip:'Close',icon:const Icon(Icons.close),onPressed:()=>Navigator.pop(context)),
+        width: 900,
+        height: MediaQuery.sizeOf(context).height * .90,
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 9, 7, 8),
+              decoration: BoxDecoration(color: accent.withValues(alpha: .07), border: Border(bottom: BorderSide(color: accent.withValues(alpha: .25)))),
+              child: Row(children: [
+                Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5), decoration: BoxDecoration(color: accent.withValues(alpha: .13), borderRadius: BorderRadius.circular(7)),
+                  child: Text(side, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: accent))),
+                const SizedBox(width: 8),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(name?.trim().isNotEmpty == true ? name! : 'Student Details', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 2),
+                  Text('${row.score}%  •  ${_statusLabel(row.type)}', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: accent)),
+                ])),
+                IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded)),
+              ]),
             ),
-          ),
-          Expanded(child: SelectionArea(child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16,8,16,18),
-            itemCount: fields.length,
-            separatorBuilder: (_, index)=>const Divider(height:1),
-            itemBuilder: (_, i) {
-              final field=fields[i];
-              final mismatch=extra.contains(field.key) || _isMismatchField(field.key);
-              return Padding(
-                padding:const EdgeInsets.symmetric(vertical:11),
-                child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                  Expanded(flex:4,child:Text(displayLabel(field.key),
-                    style:TextStyle(color:scheme.onSurfaceVariant,fontSize:13))),
-                  const SizedBox(width:12),
-                  Expanded(flex:6,child:Text(field.value,
-                    style:TextStyle(fontWeight:FontWeight.w600,color:mismatch?scheme.error:scheme.onSurface))),
-                  if(mismatch) Icon(Icons.warning_amber_rounded,size:17,color:scheme.error),
-                ]),
-              );
-            },
-          ))),
-        ]),
+            Padding(padding: const EdgeInsets.fromLTRB(10, 0, 10, 5), child: Align(alignment: Alignment.centerLeft, child: Text('All $side source fields', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: accent)))),
+            Expanded(
+              child: SelectionArea(
+                // Keep one selection registrar for all source fields in the
+                // dialog instead of making every field independently selectable.
+                child: GridView.builder(
+                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 7, mainAxisSpacing: 7, childAspectRatio: 3.8),
+                itemCount: keys.length,
+                itemBuilder: (_, i) {
+                  final key = keys[i];
+                  final mismatch = extra.contains(key) || _isMismatchField(key);
+                  final fieldColor = mismatch ? scheme.error : scheme.onSurfaceVariant;
+                  final valueColor = mismatch ? scheme.error : scheme.onSurface;
+                  return Container(
+                    padding: const EdgeInsets.fromLTRB(9, 7, 9, 6),
+                    decoration: BoxDecoration(
+                      color: mismatch
+                          ? scheme.errorContainer.withValues(alpha: .32)
+                          : scheme.surfaceContainerHighest.withValues(alpha: .55),
+                      borderRadius: BorderRadius.circular(7),
+                      border: Border.all(
+                        color: mismatch
+                            ? scheme.error.withValues(alpha: .55)
+                            : scheme.outlineVariant,
+                        width: mismatch ? 1.1 : 1,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                displayLabel(key).toUpperCase(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 8,
+                                  fontWeight: FontWeight.w900,
+                                  color: fieldColor,
+                                ),
+                              ),
+                            ),
+                            if (mismatch)
+                              Icon(
+                                Icons.warning_amber_rounded,
+                                size: 13,
+                                color: scheme.error,
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            child: Text(
+                              raw[key]!,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w600,
+                                height: 1.15,
+                                color: valueColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                    },
+                  ),
+                ),
+              ),
+            ],
+        ),
       ),
     );
   }

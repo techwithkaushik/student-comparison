@@ -947,18 +947,31 @@ class _HomeScreenState extends State<HomeScreen> {
                   PopupMenuButton<String>(
                     tooltip: 'School profile actions',
                     onSelected: (value) {
-                      if (value == 'edit') {
+                      if (value == 'udise') {
+                        showDialog<void>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: Text(profile['schoolName'].toString()),
+                            content: SingleChildScrollView(child: _schoolInfo(profile['udiseProfile'] as Map)),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+                            ],
+                          ),
+                        );
+                      } else if (value == 'edit') {
                         _showProfileForm(profile: profile);
                       } else if (value == 'delete') {
                         _deleteProfile(profile);
                       }
                     },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
+                    itemBuilder: (_) => [
+                      if (profile['udiseProfile'] is Map)
+                        const PopupMenuItem(value: 'udise', child: Text('UDISE+ profile')),
+                      const PopupMenuItem(
                         value: 'edit',
                         child: Text('Edit profile'),
                       ),
-                      PopupMenuItem(
+                      const PopupMenuItem(
                         value: 'delete',
                         child: Text('Delete profile'),
                       ),
@@ -971,8 +984,6 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 8),
               _codeLine(Icons.confirmation_number_outlined, 'UDISE Code', profile['udiseCode']?.toString() ?? ''),
               const SizedBox(height: 14),
-              if (profile['udiseProfile'] is Map)
-                _schoolInfo(profile['udiseProfile'] as Map),
               _schoolDashboard(profile),
               const SizedBox(height: 14),
               Align(
@@ -1001,12 +1012,10 @@ class _HomeScreenState extends State<HomeScreen> {
       if (profile['classFrom'] != null && profile['classTo'] != null)
         'Classes': "${profile['classFrom']} – ${profile['classTo']}",
     };
-    return ExpansionTile(
-      tilePadding: EdgeInsets.zero,
-      childrenPadding: const EdgeInsets.only(bottom: 12),
-      leading: const Icon(Icons.school_outlined),
-      title: Text("UDISE+  ·  ${profile['session']}"),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
+        Text("UDISE+  ·  ${profile['session']}"),
         for (final item in details.entries)
           if (item.value.isNotEmpty)
             Padding(

@@ -83,12 +83,12 @@ class ComparisonStudentRow extends StatelessWidget {
                     children: [
                       Text(
                         statusText == 'MATCHED'
-                            ? (hasReportMismatch(row) ? 'Field mismatch' : 'Matched')
+                            ? (hasReportMismatch(row) ? 'Field diff' : 'Matched')
                             : statusText == 'MISMATCH'
                                 ? 'Mismatch'
                                 : statusText,
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 10,
                           fontWeight: FontWeight.w900,
                           color: hasReportMismatch(row) ? scheme.error : statusColor,
                         ),
@@ -96,7 +96,7 @@ class ComparisonStudentRow extends StatelessWidget {
                       Text(
                         '${row.score}%',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 9,
                           fontWeight: FontWeight.w900,
                           color: statusColor,
                         ),
@@ -106,8 +106,56 @@ class ComparisonStudentRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
 
-                Expanded(child: Text(rteText, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: scheme.primary))),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'SR: ${p?.srNo.trim().isNotEmpty == true ? p!.srNo : detail('admnNumber') ?? '—'}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: rteText == 'RTE'
+                                ? Colors.orange.withValues(alpha: .14)
+                                : scheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            rteText,
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w900,
+                              color: rteText == 'RTE'
+                                  ? Colors.orange.shade800
+                                  : scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      'Admission: ${_rawValue(p?.raw, _admissionDateKeys) ?? detail('admnStartDate') ?? '—'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+                const Spacer(),
                 if (remark.isNotEmpty)
                   Flexible(
                     child: Padding(
@@ -116,7 +164,7 @@ class ComparisonStudentRow extends StatelessWidget {
                         remark,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: scheme.onSurfaceVariant),
+                        style: TextStyle(fontSize: 7.5, fontStyle: FontStyle.italic, color: scheme.onSurfaceVariant),
                       ),
                     ),
                   ),
@@ -141,13 +189,13 @@ class ComparisonStudentRow extends StatelessWidget {
             ),
           ),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
             color: scheme.surfaceContainerHighest,
             child: Row(
               children: [
                 Expanded(
                   flex: 2,
-                  child: Text('FIELD', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: scheme.onSurfaceVariant)),
+                  child: Text('FIELD', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: scheme.onSurfaceVariant)),
                 ),
                 Expanded(
                   flex: 3,
@@ -247,13 +295,13 @@ class PenApaarFieldRow extends StatelessWidget {
     final penValue = (pen ?? '').trim().isEmpty ? '—' : pen!.trim();
     final apaarValue = (apaarId ?? '').trim();
     final style = TextStyle(
-      fontSize: 12,
+      fontSize: 10,
       fontWeight: FontWeight.w600,
       color: scheme.onSurface,
     );
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
@@ -269,7 +317,7 @@ class PenApaarFieldRow extends StatelessWidget {
             child: Text(
               'NIC ID / PEN',
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 9.5,
                 fontWeight: FontWeight.w800,
                 color: scheme.onSurfaceVariant,
               ),
@@ -298,7 +346,7 @@ class PenApaarFieldRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: style.copyWith(
-                      fontSize: 11,
+                      fontSize: 9,
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
@@ -334,13 +382,13 @@ class AadhaarPreviewRow extends StatelessWidget {
     final mismatch = row.diffs.contains('AADHAAR_MISMATCH');
 
     final valueStyle = TextStyle(
-      fontSize: 11,
+      fontSize: 9.5,
       fontWeight: mismatch ? FontWeight.w800 : FontWeight.w600,
       color: mismatch ? scheme.error : scheme.onSurface,
     );
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(color: scheme.outlineVariant.withValues(alpha: .45)),
@@ -354,7 +402,7 @@ class AadhaarPreviewRow extends StatelessWidget {
             child: Text(
               'Aadhaar',
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 8.5,
                 fontWeight: FontWeight.w800,
                 color: scheme.onSurfaceVariant,
               ),
@@ -389,7 +437,7 @@ class AadhaarPreviewRow extends StatelessWidget {
                       Text(
                         verified ? '✓' : '✗',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 10,
                           height: 1,
                           fontWeight: FontWeight.w900,
                           color: verified ? Colors.green.shade700 : scheme.error,
@@ -429,12 +477,12 @@ class ComparisonFieldRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final p = (psp ?? '').trim().isEmpty ? '—' : psp!.trim();
     final u = (udise ?? '').trim().isEmpty ? '—' : udise!.trim();
-    final style = TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: scheme.onSurface);
-    return Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5), decoration: BoxDecoration(border: Border(bottom: BorderSide(color: scheme.outlineVariant.withValues(alpha: .45)))),
+    final style = TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: scheme.onSurface);
+    return Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3), decoration: BoxDecoration(border: Border(bottom: BorderSide(color: scheme.outlineVariant.withValues(alpha: .45)))),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(flex: 2, child: Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: scheme.onSurfaceVariant))),
-        Expanded(flex: 3, child: Text(p, style: mismatch ? style.copyWith(fontWeight: FontWeight.w800, color: scheme.error) : style)),
-        Expanded(flex: 3, child: Text(u, style: mismatch ? style.copyWith(fontWeight: FontWeight.w800, color: scheme.error) : style)),
+        Expanded(flex: 2, child: Text(label, style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: scheme.onSurfaceVariant))),
+        Expanded(flex: 3, child: Text(p, maxLines: 1, overflow: TextOverflow.ellipsis, style: mismatch ? style.copyWith(fontWeight: FontWeight.w800, color: scheme.error) : style)),
+        Expanded(flex: 3, child: Text(u, maxLines: 1, overflow: TextOverflow.ellipsis, style: mismatch ? style.copyWith(fontWeight: FontWeight.w800, color: scheme.error) : style)),
       ]));
   }
 }

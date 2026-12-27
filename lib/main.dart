@@ -37,9 +37,11 @@ class StudentComparisonApp extends StatelessWidget {
         child: MaterialApp(
         title: 'PSP vs UDISE',
         debugShowCheckedModeBanner: false,
-        themeMode: ThemeMode.system,
-        darkTheme: _theme(Brightness.dark),
-        theme: _theme(Brightness.light),
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
+          visualDensity: VisualDensity.compact,
+        ),
         home: BlocBuilder<AppBloc, AppState>(
           builder: (context, state) {
             switch (state.status) {
@@ -56,24 +58,6 @@ class StudentComparisonApp extends StatelessWidget {
       ),
     );
   }
-}
-
-ThemeData _theme(Brightness brightness) {
-  final colors = ColorScheme.fromSeed(seedColor: const Color(0xff146660),brightness: brightness);
-  return ThemeData(
-    useMaterial3:true, colorScheme:colors,
-    scaffoldBackgroundColor:colors.surfaceContainerLowest,
-    appBarTheme: AppBarTheme(
-      backgroundColor:colors.surface, foregroundColor:colors.onSurface,
-      centerTitle:false, scrolledUnderElevation:1,
-    ),
-    inputDecorationTheme: InputDecorationTheme(
-      filled:true, fillColor:colors.surfaceContainerLow,
-      border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),
-    ),
-    snackBarTheme:const SnackBarThemeData(behavior:SnackBarBehavior.floating),
-    visualDensity: VisualDensity.compact,
-  );
 }
 
 class _StartupLoading extends StatelessWidget {
