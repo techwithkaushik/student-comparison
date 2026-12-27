@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import '../database/database.dart';
 import '../services/native_psp_xls_parser.dart';
 import '../services/portal_reports.dart';
+import '../student_features.dart';
 import '../services/udise_profile.dart';
 import '../services/udise_roster.dart';
 import '../services/psp_sync_service.dart';
@@ -203,7 +204,7 @@ class _PortalPageState extends State<_PortalPage> {
       context: context,
       builder: (dialog) => AlertDialog(
         title: const Text('Open UDISE+ in a browser tab?'),
-        content: const Text('Sign in again in the browser if prompted. Edit Profile sync works only in the app WebView. You can import a downloaded JSON file here.'),
+        content: const Text('Sign in again in the browser if prompted. Automatic roster sync works only in the app WebView. You can import a downloaded JSON file here.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Open')),
@@ -275,6 +276,7 @@ class _PortalPageState extends State<_PortalPage> {
   }
 
   Future<void> syncProfile() async {
+    if (!studentEditingEnabled) return;
     final web = browser;
     if (busy || web == null || psp) return;
     setState(() => busy = true);
@@ -464,7 +466,7 @@ class _PortalPageState extends State<_PortalPage> {
                         icon: Icon(sameTab ? Icons.tab : Icons.open_in_new),
                         label: Text(sameTab ? 'Same tab' : 'Popups'),
                       ),
-                    if (!psp)
+                    if (!psp && studentEditingEnabled)
                       FilledButton.tonalIcon(
                         icon: const Icon(Icons.person_outline),
                         label: const Text('Sync Edit Profile'),
@@ -496,7 +498,7 @@ class _PortalPageState extends State<_PortalPage> {
                     injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
                     forMainFrameOnly: true,
                   ),
-                  UserScript(
+                  if (studentEditingEnabled) UserScript(
                     source: udiseProfileScript,
                     injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
                     forMainFrameOnly: true,

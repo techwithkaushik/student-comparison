@@ -1,4 +1,5 @@
 import 'school_portal.dart';
+import '../student_features.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -158,6 +159,7 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
   /// repository or write to SQLite; only the later portal submission workflow
   /// may send these values to PSP.
   Future<void> _editPspDraft(PspStudent student) async {
+    if (!studentEditingEnabled) return;
     const fields = <String, String>{
       'Student Name': 'Student Name',
       'Father Name': 'Father Name',
@@ -470,7 +472,7 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
                             rteText: _pspRte(row),
                             remark: _remarkFor(row)?['remark']?.toString() ?? '',
                             onRemarkTap: () => _editRemark(row),
-                            onPspEdit: row.psp == null ? null : () => _editPspDraft(row.psp!),
+                            onPspEdit: !studentEditingEnabled || row.psp == null ? null : () => _editPspDraft(row.psp!),
                             hasPspDraft: row.psp != null && _pspDrafts.containsKey(row.psp!.nicId),
                           );
                         },

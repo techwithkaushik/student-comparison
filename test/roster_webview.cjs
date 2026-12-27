@@ -12,7 +12,7 @@ async function scenario(mode, n=2) {
     sessionStartDate:'01/04/2026',sessionEndDate:'31/03/2027'};
   const stats = [{schoolId:1,classId:1,sectionId:1,totalEnrolment:n}];
   const list = Array.from({length:n},(_,i)=>({schoolId:1,studentId:i+2,
-    studentName:'Test',classId:1,sectionId:1,acYearId:9,yearId:null}));
+    studentName:'Test',apaarId:'0001',apaarIdStatusDesc:'Generated',classId:1,sectionId:1,acYearId:9,yearId:null}));
   if(mode==='partial') list.pop();
   if(mode==='duplicate') list[1].studentId=2;
   if(mode==='section') list[1].sectionId=2;
@@ -50,6 +50,8 @@ async function scenario(mode, n=2) {
     const rows=[];
     for(let offset=0;offset<n;offset+=20) rows.push(...JSON.parse(page.takeUdiseRoster(offset)));
     assert.equal(rows.length,n);
+    assert.equal(rows[0].list.apaarId,'0001');
+    assert.equal(rows[0].list.apaarIdStatusDesc,'Generated');
     assert.equal(rows[n-1].enrollment.admnNumber,'001');
     assert.equal(location.hash,'#/school/1/schoolDashboard/cy');
     console.log(n,'students,', requests.length,'mock requests');

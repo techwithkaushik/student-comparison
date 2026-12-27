@@ -30,6 +30,10 @@ String normalizeDob(dynamic value) {
   var s = clean(value);
   if (s.isEmpty) return '';
 
+  final iso = RegExp(r'^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ].*)?$').firstMatch(s);
+  if (iso != null) {
+    s = '${iso[3]}/${iso[2]}/${iso[1]}';
+  }
   s = s.replaceAll('.', '/').replaceAll('-', '/');
 
   final parts = s.split('/');

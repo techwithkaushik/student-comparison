@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../matching/udise_sync_normalization.dart';
 import '../services/portal_reports.dart';
 
 class AppDatabase {
@@ -833,8 +834,7 @@ class AppDatabase {
           }
           if (_text(raw['yearId']) == '13') merged.addAll(raw);
         }
-        merged.addAll(student);
-        final values = _udiseValues(merged, profileId, code);
+        final values = _udiseValues(mergeSyncedUdise(merged, student), profileId, code);
         if (old == null) {
           batch.insert('udise_students', values);
         } else {

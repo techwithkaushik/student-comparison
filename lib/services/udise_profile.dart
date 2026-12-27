@@ -91,12 +91,13 @@ Map<String, dynamic> studentProfile(Map<String, dynamic> row, String code) {
     'studentId', 'studentName', 'studentCodeNat', 'fatherName', 'motherName',
     'dob', 'gender', 'classId', 'classDesc', 'primaryMobile', 'socialCategoryDesc',
     'socCatId', 'minorityDesc', 'minorityId', 'uuidStatus', 'nameAsUuid', 'uuid',
+    'apaarId', 'apaarIdStatus', 'apaarIdStatusDesc', 'admnNumber',
   };
   final result = <String, dynamic>{};
   for (final key in fields) {
     final value = row[key];
     if ((value is String || value is num) && value.toString().trim().isNotEmpty) {
-      result[key] = value;
+      result[key] = value is String ? value.trim() : value;
     }
   }
   final digits = result.remove('uuid')?.toString().replaceAll(RegExp(r'\D'), '') ?? '';

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../matching/udise_sync_normalization.dart';
 import 'udise_profile.dart';
 
 // Runs only inside the authenticated, first-party school document.
@@ -23,7 +24,7 @@ const _source = r'''
   }
   const common = 'schoolId studentId yearId schoolUdiseCode udiseCode ';
   const keep = {
-    general: common + 'studentName studentCodeNat fatherName motherName dob gender classId classDesc primaryMobile socialCategoryDesc socCatId minorityDesc minorityId uuidStatus nameAsUuid sectionId sectionDesc formStatus statusDesc admnNumber',
+    general: common + 'studentName studentCodeNat fatherName motherName dob gender classId classDesc primaryMobile socialCategoryDesc socCatId minorityDesc minorityId uuidStatus nameAsUuid sectionId sectionDesc formStatus statusDesc admnNumber apaarId apaarIdStatus apaarIdStatusDesc',
     enrollment: common + 'admnNumber rollNumber admnStartDate moiId academicStream enrStatusPY classPY enrUnder examResultPy examMarksPy attendancePy languageGroup isRteAvailable rteAmount previousClassExamResult foreignSubGroup optionalSubGroup curricularSubGroup mandatorySubjectGroup languageSubGroup subject1 subject2 subject3 subject4 subject5 subject6 subject7 subject8 subject9 subject10 academicCourse rteQuestion',
     facility: common + 'facilityYn facProvided centralScholarshipYn centralScholarshipId centralScholarship stateScholarshipYn otherScholarshipYn scholarshipAmount facProvidedCwsnYn facProvidedCwsn giftedChildrenYn giftedChildren mentorProvided nurturanceCmpsState nurturanceCmpsNational olympdsNlc digitalCapableYn heightInCm weightInKg distanceFrmSchool parentEducation nccYn nssYn scoutsYn'
   };
@@ -187,7 +188,7 @@ Map<String, dynamic> rosterStudent(Map<String, dynamic> item, String code) {
       '${detail['studentCodeNat']}' != '${base['studentCodeNat']}') {
     throw const FormatException('PEN mismatch');
   }
-  return {
+  return normalizeSyncedUdise({
     ...base, ...detail, 'yearId': 13, 'schoolId': list['schoolId'],
     'schoolUdiseCode': code,
     for (final key in ['admnNumber','rollNumber','admnStartDate','moiId','classPY',
@@ -198,6 +199,7 @@ Map<String, dynamic> rosterStudent(Map<String, dynamic> item, String code) {
     'enrollment': enrollment,
     'facility': facility,
     for (final key in ['sectionId', 'sectionDesc', 'formStatus', 'statusDesc'])
-      if ((general[key] ?? list[key]) != null) key: general[key] ?? list[key],
-  };
+      if ((general[key] ?? list[key]) != null)
+        key: (general[key]?.toString().trim().isNotEmpty ?? false) ? general[key] : list[key],
+  });
 }
