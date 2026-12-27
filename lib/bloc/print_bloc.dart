@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../data/repositories/print_repository.dart';
 import '../matching/models.dart';
 import '../matching/display_fields.dart';
+import '../printing/list_values.dart';
 import '../printing/native_print_service.dart';
 
 class PrintSettingsState extends Equatable {
@@ -407,7 +408,7 @@ class PrintReportBloc extends Bloc<PrintReportEvent, PrintReportState> {
       final values = visibleFields(raw).map((k,v) => MapEntry(_normKey(k),v));
       return <String>[
         '${entry.key + 1}',
-        for (final c in columns) values[_normKey(c.key)] ?? '',
+        for (final c in columns) listPrintValue(c.key, values[_normKey(c.key)] ?? ''),
       ];
     }).toList(growable: false);
   }

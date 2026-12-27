@@ -526,64 +526,53 @@ public class MainActivity extends FlutterActivity {
         private float[] calculateColumnWidths(List<Integer> indexes, Paint p, float totalWidth) {
             final float horizontalPadding = Math.max(2f, cellHorizontalPadding * 2f);
 
-            // When Auto-fit is disabled, deliberately use equal-width columns.
-            // When enabled, size columns from headings and representative data.
-            if (!autoFit && !indexes.isEmpty()) {
-                float equalWidth = totalWidth / indexes.size();
-                float[] equal = new float[indexes.size()];
-                java.util.Arrays.fill(equal, equalWidth);
-                return equal;
+            final int count = indexes.size();
+            if (count == 0) return new float[0];
+            if (count == 1) return new float[]{totalWidth};
+
+            // The list report always inserts S.No. first. Keep it compact in
+            // both layouts, including when only a few fields are selected.
+            final float[] widths = new float[count];
+            final int serial = indexes.indexOf(0);
+            float available = totalWidth;
+            if (serial >= 0) {
+                Paint header = new Paint(p);
+                header.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+                header.setFakeBoldText(true);
+                float needed = Math.max(header.measureText(columns.get(0)),
+                        p.measureText(Integer.toString(rows.size())));
+                widths[serial] = Math.min(totalWidth / 2f,
+                        (float) Math.ceil(needed + 2f * serialPadding() + 1f));
+                available -= widths[serial];
             }
 
-            final float minWidth = 30f;
-            final float maxWidth = Math.max(60f, totalWidth * 0.28f);
-            float[] widths = new float[indexes.size()];
             float desiredTotal = 0f;
-
-            for (int i = 0; i < indexes.size(); i++) {
+            final float maxWidth = Math.max(60f, available * 0.28f);
+            for (int i = 0; i < count; i++) {
+                if (i == serial) continue;
                 int col = indexes.get(i);
-                float desired = p.measureText(columns.get(col)) + horizontalPadding;
-
-                // Use the DB/raw value widths as the basis for the column size.
-                int samples = Math.min(rows.size(), 80);
-                for (int r = 0; r < samples; r++) {
-                    List<String> row = rows.get(r);
-                    String value = col < row.size() && row.get(col) != null ? row.get(col).trim() : "";
-                    if (!value.isEmpty()) {
-                        float measured = p.measureText(value) + horizontalPadding;
-                        desired = Math.max(desired, measured);
+                float desired = 1f; // Equal shares for data columns without auto-fit.
+                if (autoFit) {
+                    desired = p.measureText(columns.get(col)) + horizontalPadding;
+                    for (int r = 0; r < Math.min(rows.size(), 80); r++) {
+                        List<String> row = rows.get(r);
+                        if (col < row.size() && row.get(col) != null) {
+                            desired = Math.max(desired, p.measureText(row.get(col).trim()) + horizontalPadding);
+                        }
                     }
-                }
-
-                desired = Math.max(minWidth, Math.min(maxWidth, desired));
-                if (col == 0) {
-                    desired = Math.max(34f, Math.min(50f, desired));
+                    desired = Math.max(30f, Math.min(maxWidth, desired));
                 }
                 widths[i] = desired;
                 desiredTotal += desired;
             }
-
-            if (desiredTotal <= 0f) {
-                return widths;
-            }
-
-            // Keep every selected column on the same page. When there is spare
-            // space, expand proportionally; when crowded, shrink proportionally.
-            float scale = totalWidth / desiredTotal;
-            for (int i = 0; i < widths.length; i++) {
-                widths[i] *= scale;
-            }
-
-            // Never let rounding leave the table wider than the printable area.
-            float actual = 0f;
-            for (float w : widths) actual += w;
-            if (actual > totalWidth && actual > 0f) {
-                float correction = totalWidth / actual;
-                for (int i = 0; i < widths.length; i++) {
-                    widths[i] *= correction;
-                }
+            for (int i = 0; i < count; i++) {
+                if (i != serial) widths[i] *= available / desiredTotal;
             }
             return widths;
+        }
+
+        private float serialPadding() {
+            return Math.min(1.5f, cellHorizontalPadding);
         }
 
         private void drawTable(Canvas c, float y, int start, int end,
@@ -607,7 +596,7 @@ public class MainActivity extends FlutterActivity {
                 float x = left;
                 for (int i = 0; i < n; i++) {
                     int col = indexes.get(i);
-                    drawCellText(c, columns.get(col), x, y, colWidths[i], p, true);
+                    drawCellText(c, columns.get(col), x, y, colWidths[i], p, true, col == 0);
                     x += colWidths[i];
                 }
                 p.setStyle(Paint.Style.STROKE);
@@ -635,7 +624,7 @@ public class MainActivity extends FlutterActivity {
                     // Roboto glyphs look artificially bold/thick.
                     p.setStyle(Paint.Style.FILL);
                     drawCellText(c, col < row.size() ? row.get(col) : "",
-                            x, y, colWidths[i], p, false);
+                            x, y, colWidths[i], p, false, col == 0);
                     p.setStyle(Paint.Style.STROKE);
                     x += colWidths[i];
                 }
@@ -646,7 +635,7 @@ public class MainActivity extends FlutterActivity {
         }
 
         private void drawCellText(Canvas c, String text, float x, float top,
-                                  float width, Paint p, boolean bold) {
+                                  float width, Paint p, boolean bold, boolean serial) {
             // Only column headers are bold; every student-data cell is always normal.
             p.setTypeface(Typeface.create(Typeface.DEFAULT, bold ? Typeface.BOLD : Typeface.NORMAL));
             // Never allow synthetic bold to leak into student-data cells.
@@ -654,7 +643,8 @@ public class MainActivity extends FlutterActivity {
             p.setColor(android.graphics.Color.BLACK);
             p.setTextSize(fontSize);
             String value = text == null ? "" : text.trim();
-            float maxWidth = Math.max(10f, width - cellHorizontalPadding * 2f);
+            final float padding = serial ? serialPadding() : cellHorizontalPadding;
+            float maxWidth = Math.max(10f, width - padding * 2f);
 
             if (value.isEmpty()) {
                 return;
@@ -679,9 +669,9 @@ public class MainActivity extends FlutterActivity {
             Paint.FontMetrics fm = p.getFontMetrics();
             float base1 = top + (rowHeight - lineHeight * (second.isEmpty() ? 1 : 2)) / 2f
                     - fm.ascent;
-            c.drawText(first, x + cellHorizontalPadding, base1, p);
+            c.drawText(first, x + padding, base1, p);
             if (!second.isEmpty()) {
-                c.drawText(second, x + cellHorizontalPadding, base1 + lineHeight, p);
+                c.drawText(second, x + padding, base1 + lineHeight, p);
             }
         }
     }
