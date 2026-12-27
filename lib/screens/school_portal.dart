@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -7,6 +8,7 @@ import '../database/database.dart';
 import '../services/native_psp_xls_parser.dart';
 import '../services/portal_reports.dart';
 import '../services/udise_profile.dart';
+import '../services/udise_roster.dart';
 import '../services/psp_sync_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -104,6 +106,75 @@ class _PortalPageState extends State<_PortalPage> {
   // Android routes target=_blank links through the existing WebView when
   // multiple windows are disabled. Keep the popup mode for window.opener SSO.
   late bool sameTab = widget.windowId == null && !psp;
+
+  Timer? _poll;
+  bool _reading = false;
+  int _document = 0;
+  String _syncStatus = '';
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  void _watchRoster(InAppWebViewController web) {
+    if (psp) return;
+    _poll?.cancel();
+    _poll = Timer.periodic(const Duration(seconds: 1), (_) async {
+      if (!mounted || _reading || busy || host != 'sdms.udiseplus.gov.in') return;
+      _reading = true;
+      final document = _document;
+      bool valid() => mounted && document == _document && !busy;
+      try {
+        final url = await web.getUrl();
+        if (!valid() || url?.origin != 'https://sdms.udiseplus.gov.in') return;
+        final raw = await web.evaluateJavascript(source: 'window.udiseRosterState?.()');
+        if (!valid() || raw is! String) return;
+        final info = jsonDecode(raw) as Map<String, dynamic>;
+        final total = info['total'] as int;
+        final label = "${info['state']} · ${info['completed']}/$total";
+        if (_syncStatus != label) setState(() => _syncStatus = label);
+        if (info['ready'] != true || total < 1 || info['completed'] != total) return;
+        final code = widget.profile['udiseCode'].toString().trim();
+        final rows = <Map<String, dynamic>>[];
+        final ids = <String>{};
+        for (var offset = 0; offset < total; offset += 20) {
+          if (!valid()) return;
+          final chunk = await web.evaluateJavascript(
+            source: 'window.takeUdiseRoster?.($offset)',
+          );
+          if (!valid()) return;
+          if (chunk is! String) throw const FormatException('List closed');
+          for (final item in jsonDecode(chunk) as List) {
+            final row = rosterStudent(item as Map<String, dynamic>, code);
+            if (!ids.add(row['studentId'].toString())) {
+              throw const FormatException('Duplicate student');
+            }
+            rows.add(row);
+          }
+        }
+        if (!valid() || rows.length != total) return;
+        _poll?.cancel();
+        setState(() => busy = true);
+        try {
+          await AppDatabase.instance.saveUdiseRoster(
+            widget.profile['id'].toString(), code, rows,
+          );
+          if (mounted) setState(() => _syncStatus = 'Synced · $total students');
+        } finally {
+          if (mounted) setState(() => busy = false);
+        }
+      } catch (_) {
+        if (mounted && document == _document) {
+          _poll?.cancel();
+          setState(() => _syncStatus = 'Sync failed · reload to retry');
+        }
+      } finally {
+        _reading = false;
+      }
+    });
+  }
 
   void blocked(Uri? url) {
     if (!mounted) return;
@@ -376,6 +447,17 @@ class _PortalPageState extends State<_PortalPage> {
               : Wrap(
                   alignment: WrapAlignment.spaceEvenly,
                   children: [
+                    if (!psp && _syncStatus.isNotEmpty)
+                      TextButton.icon(
+                        icon: const Icon(Icons.stop_circle_outlined),
+                        label: Text(_syncStatus),
+                        onPressed: () {
+                          _document++;
+                          _poll?.cancel();
+                          browser?.evaluateJavascript(source: 'window.cancelUdiseRoster?.()');
+                          setState(() => _syncStatus = '');
+                        },
+                      ),
                     if (!psp && widget.windowId == null)
                       TextButton.icon(
                         onPressed: toggleWindows,
@@ -409,6 +491,11 @@ class _PortalPageState extends State<_PortalPage> {
               InAppWebView(
                 windowId: widget.windowId,
                 initialUserScripts: psp ? null : UnmodifiableListView<UserScript>([
+                  UserScript(
+                    source: rosterScript(widget.profile['udiseCode'].toString().trim()),
+                    injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                    forMainFrameOnly: true,
+                  ),
                   UserScript(
                     source: udiseProfileScript,
                     injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
@@ -480,6 +567,9 @@ class _PortalPageState extends State<_PortalPage> {
                   return NavigationActionPolicy.CANCEL;
                 },
                 onLoadStart: (controller, url) {
+                  _document++;
+                  _syncStatus = '';
+                  _watchRoster(controller);
                   if (!mounted) return;
                   if (!portal.allowsNavigation(url, child: sameTab || widget.windowId != null)) {
                     controller.stopLoading();
