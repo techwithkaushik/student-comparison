@@ -17,7 +17,7 @@ class ComparisonClickableHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: color.withValues(alpha: .07),
+      color: Colors.transparent,
       borderRadius: BorderRadius.circular(5),
       child: InkWell(
         onTap: onTap,
@@ -49,7 +49,7 @@ class ComparisonDetailsDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final isPsp = side == 'PSP';
-    final accent = isPsp ? scheme.primary : Colors.green.shade700;
+    final accent = isPsp ? ComparisonColors.psp : ComparisonColors.udise;
     final source = (isPsp ? row.psp?.raw : row.udise?.raw) ?? const <String,dynamic>{};
     final raw = visibleFields(source);
     if (!isPsp && udiseReligion(row) == 'HINDU' && row.udise?.religionNormValue.isEmpty == true) {
@@ -109,13 +109,13 @@ class ComparisonDetailsDialog extends StatelessWidget {
                       final key=group.value[i];
                   final mismatch = extra.contains(key) || _isMismatchField(key);
                   final fieldColor = mismatch ? scheme.error : scheme.onSurfaceVariant;
-                  final valueColor = mismatch ? scheme.error : scheme.onSurface;
+                  final valueColor = mismatch ? ComparisonColors.error : accent;
                   return Container(
                     padding: const EdgeInsets.fromLTRB(9, 7, 9, 6),
                     decoration: BoxDecoration(
                       color: mismatch
-                          ? scheme.errorContainer.withValues(alpha: .32)
-                          : scheme.surfaceContainerHighest.withValues(alpha: .55),
+                          ? ComparisonColors.rose
+                          : i.isOdd ? ComparisonColors.mint : Colors.white,
                       borderRadius: BorderRadius.circular(7),
                       border: Border.all(
                         color: mismatch
@@ -152,7 +152,7 @@ class ComparisonDetailsDialog extends StatelessWidget {
                         const SizedBox(height: 3),
                         Expanded(
                           child: SingleChildScrollView(
-                            child: FieldText(displayLabel(key),
+                            child: Text(
                               raw[key]!,
 
                               style: TextStyle(

@@ -35,18 +35,21 @@ Future<Set<String>?> showFieldReview(BuildContext context,ComparisonRow row) {
         Flexible(child:ListView.builder(shrinkWrap:true,itemCount:issues.length,itemBuilder:(_,i){
           final reason=issues[i];
           final item=fields[reason] ?? [reason,'',''];
-          return Row(children:[
+          return Container(
+            decoration: ComparisonColors.line(!hidden.contains(reason)),
+            padding: const EdgeInsets.only(left: 7),
+            child: Row(children:[
             Expanded(child:Padding(padding:const EdgeInsets.symmetric(vertical:6),
               child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                 Text(item.first,style:const TextStyle(fontSize:13,fontWeight:FontWeight.bold)),
                 for (final j in [1,2])
-                  FieldText(item.first,"${j==1?'PSP':'UDISE+'}  ·  ${item[j].isEmpty?'Missing':item[j]}",
-                    style:const TextStyle(fontSize:12)),
+                  Text("${j==1?'PSP':'UDISE+'}  ·  ${item[j].isEmpty?'Missing':item[j]}",
+                    style:TextStyle(fontSize:12,color:hidden.contains(reason) ? ComparisonColors.label : ComparisonColors.error)),
               ]))),
             Switch(value:hidden.contains(reason),onChanged:(v)=>refresh((){
               if (v) { hidden.add(reason); } else { hidden.remove(reason); }
             })),
-          ]);
+          ]));
         })),
       ])),
       actions:[

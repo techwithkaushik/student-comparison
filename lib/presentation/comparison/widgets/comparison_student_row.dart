@@ -51,20 +51,23 @@ class ComparisonStudentRow extends StatelessWidget {
     bool red(HeaderCheck item) => item.problem && !row.ignored.contains(item.reason);
     final canReview = row.issues.isNotEmpty && p != null && u != null;
 
+    final different = hasReportMismatch(row);
+    final badge = different ? ComparisonColors.error :
+        statusText == 'MATCHED' ? ComparisonColors.udise : statusColor;
     return Card(
+      color: Colors.white,
       margin: const EdgeInsets.only(bottom: 4),
-      // Flat rows avoid per-card shadows and expensive offscreen clipping.
       elevation: 0,
-      clipBehavior: Clip.none,
+      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
-        side: BorderSide(color: statusColor.withValues(alpha: .22), width: .7),
+        side: const BorderSide(color: ComparisonColors.rule, width: .8),
       ),
       child: Column(
           children: [
             Container(
               padding: const EdgeInsets.fromLTRB(8, 5, 8, 4),
-            color: statusColor.withValues(alpha: .06),
+            color: ComparisonColors.mint,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -80,28 +83,33 @@ class ComparisonStudentRow extends StatelessWidget {
                       }
                     }
                   },
-                  child:Padding(padding:const EdgeInsets.symmetric(vertical:4,horizontal:2),
+                  child:Container(
+                    decoration: BoxDecoration(
+                      color: different ? ComparisonColors.rose : badge.withValues(alpha: .09),
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    padding:const EdgeInsets.symmetric(vertical:4,horizontal:5),
                     child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                       Text(hasReportMismatch(row) ? 'Mismatch ▾' :
                           row.ignored.isNotEmpty ? 'Ignored ▾' : statusText == 'MATCHED' ? 'Matched' : statusText,
                         style:TextStyle(fontSize:10,fontWeight:FontWeight.w900,
-                          color:hasReportMismatch(row) ? scheme.error : statusColor)),
-                      Text('${row.score}%',style:TextStyle(fontSize:9,fontWeight:FontWeight.w900,color:statusColor)),
+                          color:badge)),
+                      Text('${row.score}%',style:TextStyle(fontSize:9,fontWeight:FontWeight.w900,color:badge)),
                     ])),
                 ),
                 const SizedBox(width:8),
                 Expanded(flex:3,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                   Wrap(spacing:8,children:[
-                    FieldText('SR No.','SR: ${sr.value}',style:TextStyle(fontSize:12,
-                      fontWeight:FontWeight.w800,color:red(sr)?scheme.error:scheme.onSurface)),
+                    Text('SR: ${sr.value}',style:TextStyle(fontSize:12,
+                      fontWeight:FontWeight.w800,color:red(sr)?ComparisonColors.error:scheme.onSurface)),
                     Container(padding:const EdgeInsets.symmetric(horizontal:3,vertical:1),
                       decoration:BoxDecoration(borderRadius:BorderRadius.circular(5),
-                        color:red(rte)?scheme.errorContainer:rte.value=='YES'?Colors.orange.withValues(alpha:.14):scheme.surfaceContainerHighest),
-                      child:FieldText('RTE',rteText,style:TextStyle(fontSize:10,
-                        fontWeight:FontWeight.w900,color:red(rte)?scheme.error:scheme.onSurface))),
+                        color:red(rte) ? ComparisonColors.rose : const Color(0xFFFFE5B4)),
+                      child:Text(rteText,style:TextStyle(fontSize:10,
+                        fontWeight:FontWeight.w900,color:red(rte)?ComparisonColors.error:scheme.onSurface))),
                   ]),
-                  FieldText('Admission Date','Admission: ${date.value}',style:TextStyle(
-                      fontSize:12,fontWeight:FontWeight.w600,color:red(date)?scheme.error:scheme.onSurface)),
+                  Text('Admission: ${date.value}',style:TextStyle(
+                      fontSize:12,fontWeight:FontWeight.w600,color:red(date)?ComparisonColors.error:scheme.onSurface)),
                 ])),
                 if (remark.isNotEmpty)
                   Flexible(
@@ -137,19 +145,19 @@ class ComparisonStudentRow extends StatelessWidget {
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-            color: scheme.surfaceContainerHighest,
+            color: ComparisonColors.header,
             child: Row(
               children: [
                 Expanded(
                   flex: 2,
-                  child: Text('FIELD', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: scheme.onSurfaceVariant)),
+                  child: Text('FIELD', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.white)),
                 ),
                 Expanded(
                   flex: 3,
                   child: ComparisonClickableHeader(
                     title: 'PSP',
                     subtitle: 'Correct Data',
-                    color: scheme.primary,
+                    color: Colors.white,
                     onTap: () => _openDetails(context, 'PSP'),
                   ),
                 ),
@@ -159,44 +167,49 @@ class ComparisonStudentRow extends StatelessWidget {
                   child: ComparisonClickableHeader(
                     title: 'UDISE',
                     subtitle: 'Current Data',
-                    color: Colors.green.shade700,
+                    color: Colors.white,
                     onTap: () => _openDetails(context, 'UDISE'),
                   ),
                 ),
               ],
             ),
           ),
-          // Show all comparison fields directly; no collapsed preview section.
-          ComparisonFieldRow(
-            label: 'Name',
-            psp: p?.studentName,
-            udise: u?.studentName,
-            mismatch: row.diffs.contains('NAME_MISMATCH'),
-          ),
-          ComparisonFieldRow(label: 'DOB', psp: p?.dob, udise: u?.dob, mismatch: row.diffs.contains('DOB_MISMATCH')),
-          ComparisonFieldRow(label: 'Class', psp: p?.classCanonValue, udise: u?.classDesc.isNotEmpty == true ? u?.classDescCanon : u?.classIdCanon, mismatch: row.diffs.contains('CLASS_MISMATCH')),
-          PenApaarFieldRow(
-            psp: p?.nicId,
-            pen: u?.studentCodeNat,
-            apaarId: _rawValue(
-              u?.raw,
-              const ['apaarId', 'APAAR ID', 'APAAR Id', 'apaar_id'],
+          for (final (index, fieldRow) in <Widget>[
+            ComparisonFieldRow(
+              label: 'Name',
+              psp: p?.studentName,
+              udise: u?.studentName,
+              mismatch: row.diffs.contains('NAME_MISMATCH'),
             ),
-          ),
-          ComparisonFieldRow(label: 'Father', psp: p?.fatherName, udise: u?.fatherName, mismatch: row.diffs.contains('FATHER_MISMATCH')),
-          ComparisonFieldRow(label: 'Mother', psp: p?.motherName, udise: u?.motherName, mismatch: row.diffs.contains('MOTHER_MISMATCH')),
-          ComparisonFieldRow(label: 'Gender', psp: p?.genderNormValue, udise: _genderLabel(u?.gender), mismatch: row.diffs.contains('GENDER_MISMATCH')),
-          ComparisonFieldRow(label: 'Category', psp: p?.categoryNorm, udise: u?.categoryNorm, mismatch: row.diffs.contains('CATEGORY_MISMATCH')),
-          ComparisonFieldRow(label: 'Religion', psp: p?.religionNormValue, udise: udiseReligion(row), mismatch: row.diffs.contains('RELIGION_MISMATCH')),
-          ComparisonFieldRow(label: 'Mobile', psp: p?.mobile, udise: u?.mobile, mismatch: row.diffs.contains('MOBILE_MISMATCH')),
-          AadhaarPreviewRow(row: row),
-          for (final field in fields.where((f)=>!headerKeys.contains(canonicalField(f.udiseKey))))
-              ComparisonFieldRow(
-                label: field.label,
-                psp: field.psp,
-                udise: field.udise,
-                mismatch: row.diffs.contains(field.reason),
+            ComparisonFieldRow(label: 'DOB', psp: p?.dob, udise: u?.dob, mismatch: row.diffs.contains('DOB_MISMATCH')),
+            ComparisonFieldRow(label: 'Class', psp: p?.classCanonValue, udise: u?.classDesc.isNotEmpty == true ? u?.classDescCanon : u?.classIdCanon, mismatch: row.diffs.contains('CLASS_MISMATCH')),
+            PenApaarFieldRow(
+              psp: p?.nicId,
+              pen: u?.studentCodeNat,
+              apaarId: _rawValue(
+                u?.raw,
+                const ['apaarId', 'APAAR ID', 'APAAR Id', 'apaar_id'],
               ),
+            ),
+            ComparisonFieldRow(label: 'Father', psp: p?.fatherName, udise: u?.fatherName, mismatch: row.diffs.contains('FATHER_MISMATCH')),
+            ComparisonFieldRow(label: 'Mother', psp: p?.motherName, udise: u?.motherName, mismatch: row.diffs.contains('MOTHER_MISMATCH')),
+            ComparisonFieldRow(label: 'Gender', psp: p?.genderNormValue, udise: _genderLabel(u?.gender), mismatch: row.diffs.contains('GENDER_MISMATCH')),
+            ComparisonFieldRow(label: 'Category', psp: p?.categoryNorm, udise: u?.categoryNorm, mismatch: row.diffs.contains('CATEGORY_MISMATCH')),
+            ComparisonFieldRow(label: 'Religion', psp: p?.religionNormValue, udise: udiseReligion(row), mismatch: row.diffs.contains('RELIGION_MISMATCH')),
+            ComparisonFieldRow(label: 'Mobile', psp: p?.mobile, udise: u?.mobile, mismatch: row.diffs.contains('MOBILE_MISMATCH')),
+            AadhaarPreviewRow(row: row),
+            for (final field in fields.where((f)=>!headerKeys.contains(canonicalField(f.udiseKey))))
+                ComparisonFieldRow(
+                  label: field.label,
+                  psp: field.psp,
+                  udise: field.udise,
+                  mismatch: row.diffs.contains(field.reason),
+                ),
+          ].indexed)
+            ColoredBox(
+              color: index.isEven ? Colors.white : ComparisonColors.mint,
+              child: fieldRow,
+            ),
         ],
       ),
     );
@@ -233,25 +246,19 @@ class PenApaarFieldRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+
     final p = (psp ?? '').trim().isEmpty ? '—' : psp!.trim();
     final penValue = (pen ?? '').trim().isEmpty ? '—' : pen!.trim();
     final apaarValue = (apaarId ?? '').trim();
     final style = TextStyle(
       fontSize: 10,
       fontWeight: FontWeight.w600,
-      color: scheme.onSurface,
+      color: ComparisonColors.udise,
     );
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: .45),
-          ),
-        ),
-      ),
+      decoration: ComparisonColors.line(false),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -262,13 +269,13 @@ class PenApaarFieldRow extends StatelessWidget {
               style: TextStyle(
                 fontSize: 9.5,
                 fontWeight: FontWeight.w800,
-                color: scheme.onSurfaceVariant,
+                color: ComparisonColors.label,
               ),
             ),
           ),
           Expanded(
             flex: 3,
-            child: FieldText('NIC',p, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+            child: Text(p, maxLines: 1, overflow: TextOverflow.ellipsis, style: style.copyWith(color: ComparisonColors.psp)),
           ),
           Expanded(
             flex: 3,
@@ -276,17 +283,17 @@ class PenApaarFieldRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                FieldText('PEN',penValue, maxLines: 1,
+                Text(penValue, maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: style,
                 ),
                 if (apaarValue.isNotEmpty) ...[
                   const SizedBox(height: 1),
-                  FieldText('APAAR',apaarValue, maxLines: 1,
+                  Text(apaarValue, maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: style.copyWith(
                       fontSize: 9,
-                      color: scheme.onSurfaceVariant,
+                      color: ComparisonColors.udise,
                     ),
                   ),
                 ],
@@ -306,7 +313,7 @@ class AadhaarPreviewRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+
     final pLast4 = row.psp?.aadhaarLast4.trim() ?? '';
     final uLast4 = row.udise?.uuidLast4.trim() ?? '';
     final p = row.psp == null
@@ -323,16 +330,12 @@ class AadhaarPreviewRow extends StatelessWidget {
     final valueStyle = TextStyle(
       fontSize: 9.5,
       fontWeight: mismatch ? FontWeight.w800 : FontWeight.w600,
-      color: mismatch ? scheme.error : scheme.onSurface,
+      color: mismatch ? ComparisonColors.error : ComparisonColors.udise,
     );
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: scheme.outlineVariant.withValues(alpha: .45)),
-        ),
-      ),
+      padding: EdgeInsets.fromLTRB(mismatch ? 4.5 : 7, 3, 7, 3),
+      decoration: ComparisonColors.line(mismatch),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -343,15 +346,15 @@ class AadhaarPreviewRow extends StatelessWidget {
               style: TextStyle(
                 fontSize: 8.5,
                 fontWeight: FontWeight.w800,
-                color: scheme.onSurfaceVariant,
+                color: ComparisonColors.label,
               ),
             ),
           ),
           Expanded(
             flex: 3,
-            child: FieldText('Aadhaar',p, maxLines: 1,
+            child: Text(p, maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: valueStyle,
+              style: valueStyle.copyWith(color: mismatch ? ComparisonColors.error : ComparisonColors.psp),
             ),
           ),
           Expanded(
@@ -362,7 +365,7 @@ class AadhaarPreviewRow extends StatelessWidget {
                 Row(
                   children: [
                     Flexible(
-                      child: FieldText('Aadhaar',u, maxLines: 1,
+                      child: Text(u, maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: valueStyle,
                       ),
@@ -375,7 +378,7 @@ class AadhaarPreviewRow extends StatelessWidget {
                           fontSize: 10,
                           height: 1,
                           fontWeight: FontWeight.w900,
-                          color: verified ? Colors.green.shade700 : scheme.error,
+                          color: verified ? Colors.green.shade700 : ComparisonColors.error,
                         ),
                       ),
                     ],
@@ -391,7 +394,7 @@ class AadhaarPreviewRow extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 8,
                         fontWeight: FontWeight.w600,
-                        color: scheme.onSurfaceVariant,
+                        color: ComparisonColors.udise,
                       ),
                     ),
                   ),
@@ -409,15 +412,15 @@ class ComparisonFieldRow extends StatelessWidget {
   const ComparisonFieldRow({super.key, required this.label, required this.psp, required this.udise, this.mismatch = false});
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+
     final p = (psp ?? '').trim().isEmpty ? '—' : psp!.trim();
     final u = (udise ?? '').trim().isEmpty ? '—' : udise!.trim();
-    final style = TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: scheme.onSurface);
-    return Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3), decoration: BoxDecoration(border: Border(bottom: BorderSide(color: scheme.outlineVariant.withValues(alpha: .45)))),
+    final style = TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: ComparisonColors.udise);
+    return Container(padding: EdgeInsets.fromLTRB(mismatch ? 4.5 : 7, 3, 7, 3), decoration: ComparisonColors.line(mismatch),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(flex: 2, child: Text(label, style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: scheme.onSurfaceVariant))),
-        Expanded(flex: 3, child: FieldText(label,p, maxLines: 1, overflow: TextOverflow.ellipsis, style: mismatch ? style.copyWith(fontWeight: FontWeight.w800, color: scheme.error) : style)),
-        Expanded(flex: 3, child: FieldText(label,u, maxLines: 1, overflow: TextOverflow.ellipsis, style: mismatch ? style.copyWith(fontWeight: FontWeight.w800, color: scheme.error) : style)),
+        Expanded(flex: 2, child: Text(label, style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: ComparisonColors.label))),
+        Expanded(flex: 3, child: Text(p, maxLines: 1, overflow: TextOverflow.ellipsis, style: mismatch ? style.copyWith(fontWeight: FontWeight.w800, color: ComparisonColors.error) : style.copyWith(color: ComparisonColors.psp))),
+        Expanded(flex: 3, child: Text(u, maxLines: 1, overflow: TextOverflow.ellipsis, style: mismatch ? style.copyWith(fontWeight: FontWeight.w800, color: ComparisonColors.error) : style)),
       ]));
   }
 }
