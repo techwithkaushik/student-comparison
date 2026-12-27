@@ -54,7 +54,8 @@ class ComparisonStudentRow extends StatelessWidget {
     final fields = p != null && u != null ? sharedFields(p,u).toList() : <SharedField>[];
     final checks = headerChecks(row);
     final sr = checks[0], rte = checks[1], date = checks[2];
-    final rteText = rte.value == 'YES' ? 'RTE' : rte.value == 'NO' ? 'NON-RTE' : 'RTE —';
+    final rteText = rte.rteBadge;
+    final report = fieldAgreement(row, fields: fields, checks: checks);
     bool red(HeaderCheck item) => item.problem && !row.ignored.contains(item.reason);
     final canReview = row.issues.isNotEmpty && p != null && u != null;
 
@@ -101,7 +102,7 @@ class ComparisonStudentRow extends StatelessWidget {
                           row.ignored.isNotEmpty ? 'Ignored ▾' : statusText == 'MATCHED' ? 'Matched' : statusText,
                         style:TextStyle(fontSize:10,fontWeight:FontWeight.w900,
                           color:badge)),
-                      Text('${row.score}%',style:TextStyle(fontSize:9,fontWeight:FontWeight.w900,color:badge)),
+                      Text(report.percent,style:TextStyle(fontSize:9,fontWeight:FontWeight.w900,color:badge)),
                     ])),
                 ),
                 const SizedBox(width:8),

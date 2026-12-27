@@ -75,8 +75,12 @@ class ComparisonState extends Equatable {
   int countDiff(String diff) => diffCounts[diff] ?? 0;
 
   static bool _isRte(ComparisonRow row) {
-    final value = row.psp?.raw['Getting Free Education']?.toString().trim().toLowerCase() ?? '';
-    return value == 'yes' || value == 'y' || value == 'true' || value == '1';
+    final p = row.psp;
+    if (p == null) return false;
+    final primary = educationAnswer(p.raw['Getting Free Education']);
+    if (primary.isNotEmpty) return primary == 'YES';
+    return p.raw.entries.any((entry) =>
+        canonicalField(entry.key) == 'isRteAvailable' && educationAnswer(entry.value) == 'YES');
   }
 
   static String _apaarStatusKey(UdiseStudent? student) {

@@ -68,6 +68,7 @@ class ComparisonDetailsDialog extends StatelessWidget {
       }
     }
     final groups = detailGroups(raw,source);
+    final report = fieldAgreement(row);
     final name = isPsp ? row.psp?.studentName : row.udise?.studentName;
 
     return Dialog(
@@ -87,7 +88,7 @@ class ComparisonDetailsDialog extends StatelessWidget {
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(name?.trim().isNotEmpty == true ? name! : 'Student Details', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
                   const SizedBox(height: 2),
-                  Text('${row.score}%  •  ${_statusLabel(row.type)}', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: accent)),
+                  Text('${report.summary}  •  ${_statusLabel(row.type)}', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: accent)),
                 ])),
                 IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded)),
               ]),

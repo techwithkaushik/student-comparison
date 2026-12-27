@@ -21,7 +21,7 @@ Future<Set<String>?> showFieldReview(BuildContext context,ComparisonRow row) {
     'AADHAAR_MISMATCH':['Aadhaar',maskedAadhaar(p.aadhaarLast4),maskedAadhaar(u.uuidLast4)],
     for (final f in sharedFields(p,u)) f.reason:[f.label,f.psp,f.udise],
     for (final f in headerChecks(row))
-      f.reason:[f.key=='isRteAvailable' ? 'RTE' : f.label,f.psp,f.udise],
+      f.reason:[f.key=='isRteAvailable' ? 'Getting Free Education / RTE' : f.label,f.psp,f.udise],
   };
   final issues = row.issues.toList();
   return showDialog<Set<String>>(context:context,builder:(ctx)=>StatefulBuilder(

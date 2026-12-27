@@ -80,7 +80,38 @@ final _names = <String,String>{
 
 String _canonical(String key) => _names[fieldKey(key)] ?? fieldKey(key);
 
+// Keep the PSP answer for display. Only the participation check groups
+// explicit Not Applicable with No. An unanswered question stays missing.
+const freeEducationNA = 'Not Applicable';
+
+String educationAnswer(dynamic raw) {
+  final text = clean(raw);
+  if (text.isEmpty) return '';
+  switch (fieldKey(text)) {
+    case 'yes': case 'y': case 'true': case '1': case 'rte':
+      return 'YES';
+    case 'no': case 'n': case 'false': case '0': case '2': case 'nonrte':
+      return 'NO';
+    case 'notapplicable': case 'notaplicable': case 'na':
+      return freeEducationNA;
+    case '9':
+      return 'Code 9';
+    default:
+      return '';
+  }
+}
+
+bool _different(String key, String a, String b) {
+  if (key == 'motherTongueDesc') return !languagePresent(a,b);
+  if (key == 'isRteAvailable') {
+    if (a == 'Code 9' || b == 'Code 9') return true;
+    return (a == 'YES') != (b == 'YES');
+  }
+  return a != b;
+}
+
 String _compareValue(String key, String text) {
+  if (key == 'isRteAvailable') return educationAnswer(text);
   final value = norm(text);
   if (const {'NA','N/A','NULL','-','—',''}.contains(value)) return '';
   if (key == 'admnStartDate' || key.toLowerCase().endsWith('date')) {
@@ -96,7 +127,7 @@ String _compareValue(String key, String text) {
   }
   if (key == 'classPY') return classCanon(value);
   if (key == 'secondaryMobile') return digits(value);
-  if (key == 'isRteAvailable' || key == 'isRepeater' ||
+  if (key == 'isRepeater' ||
       key.toLowerCase().endsWith('yn')) {
     if (const {'YES','Y','TRUE','1','RTE'}.contains(value)) return 'YES';
     if (const {'NO','N','FALSE','0','2','NON-RTE','NON RTE'}.contains(value)) return 'NO';
@@ -124,7 +155,7 @@ Iterable<SharedField> sharedFields(PspStudent p, UdiseStudent u) sync* {
   // Prefer the enrollment details over placeholders in a list response.
   final enrollment = u.raw['enrollment'];
   if (enrollment is Map) {
-    index({'admnNumber': enrollment['admnNumber'], 'admnStartDate': enrollment['admnStartDate']});
+    index({for (final key in headerKeys) key: enrollment[key]});
   }
   index(u.raw);
   for (final section in ['general','enrollment','facility']) {
@@ -148,7 +179,7 @@ Iterable<SharedField> sharedFields(PspStudent p, UdiseStudent u) sync* {
         key == 'isRepeater' || key.toLowerCase().endsWith('yn');
     yield SharedField(label,entry.key,other.key,
         formatted ? a : clean(entry.value),formatted ? b : other.value,
-        key == 'motherTongueDesc' ? !languagePresent(a,b) : a!=b);
+        _different(key,a,b));
   }
 }
 
@@ -181,7 +212,13 @@ class HeaderCheck {
   String get value => psp.isNotEmpty ? psp : (udise.isEmpty ? '—' : udise);
   bool get missing => psp.isEmpty || udise.isEmpty;
   String get reason => 'FIELD_${fieldKey(label).toUpperCase()}_${missing ? "MISSING" : "MISMATCH"}';
-  bool get problem => missing || psp != udise;
+  bool get problem => missing || _different(key,psp,udise);
+
+  String get rteBadge {
+    if (value == 'YES') return 'RTE';
+    if (value == 'NO' || value == freeEducationNA) return 'NON-RTE';
+    return 'RTE —';
+  }
 }
 
 List<HeaderCheck> headerChecks(ComparisonRow row) {
@@ -214,4 +251,54 @@ String udiseReligion(ComparisonRow row) {
     return 'HINDU';
   }
   return u?.religionNormValue ?? '';
+}
+
+/// Report agreement is independent of the weighted evidence used to pair students.
+class FieldAgreement {
+  final int matched, total;
+  const FieldAgreement(this.matched, this.total);
+
+  String get percent {
+    if (total == 0) return '—';
+    if (matched == total) return '100%';
+    return '${(100 * matched / total).round().clamp(0,99)}%';
+  }
+
+  String get summary => total == 0 ? 'No comparison' : '$percent · $matched/$total fields';
+}
+
+FieldAgreement fieldAgreement(ComparisonRow row, {
+  Iterable<SharedField>? fields,
+  List<HeaderCheck>? checks,
+}) {
+  final p = row.psp;
+  final u = row.udise;
+  if (p == null || u == null) return const FieldAgreement(0,0);
+  final active = row.issues.difference(row.ignored);
+  final reasons = <String>{...active};
+  void include(String field, String left, String right) {
+    if (left.isNotEmpty && right.isNotEmpty) reasons.add('${field}_MISMATCH');
+  }
+
+  include('NAME',p.nameNorm,u.nameNorm);
+  include('DOB',p.dobNorm,u.dobNorm);
+  include('CLASS',p.classCanonValue,u.classIdCanon.isEmpty ? u.classDescCanon : u.classIdCanon);
+  include('FATHER',p.fatherNorm,u.fatherNorm);
+  include('MOTHER',p.motherNorm,u.motherNorm);
+  include('GENDER',p.genderNormValue,u.genderNormValue);
+  include('MOBILE',p.mobileDigits,u.mobileDigits);
+  include('CATEGORY',p.categoryNorm,u.categoryNorm);
+  include('RELIGION',p.religionNormValue,u.religionNormValue);
+  include('AADHAAR',p.aadhaarLast4,u.uuidLast4);
+  for (final check in checks ?? headerChecks(row)) {
+    reasons.add(check.reason);
+    if (check.problem && !row.ignored.contains(check.reason)) active.add(check.reason);
+  }
+  for (final field in fields ?? sharedFields(p,u)) {
+    if (!headerKeys.contains(canonicalField(field.udiseKey))) {
+      reasons.add(field.reason);
+    }
+  }
+  reasons.removeAll(row.ignored);
+  return FieldAgreement(reasons.length - active.length, reasons.length);
 }

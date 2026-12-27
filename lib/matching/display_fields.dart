@@ -12,7 +12,7 @@ const _labels = {
   'uuidstatus':'Aadhaar Status', 'nameasuuid':'Name on Aadhaar',
   'socialcategorydesc':'Social Category', 'soccatid':'Social Category',
   'minoritydesc':'Religion', 'minorityid':'Religion', 'mothertonguedesc':'Mother Tongue',
-  'bloodgroupdesc':'Blood Group', 'isrteavailable':'Getting Free Education',
+  'bloodgroupdesc':'Blood Group', 'isrteavailable':'RTE Status',
   'isbplyn':'BPL', 'aaybplyn':'AAY BPL', 'ewsyn':'EWS', 'cwsnyn':'CWSN',
   'moidesc':'Medium of Instruction', 'schooludisecode':'UDISE Code', 'statusdesc':'Status',
   'rollnumber':'Roll No.', 'doa':'Admission Date', 'srnumber':'SR No.',
@@ -49,7 +49,8 @@ String displayValue(String key, dynamic v) {
   if (const {'minorityid','minoritydesc','religion'}.contains(k)) return religionNorm(text);
   if (k == 'bloodgroupdesc' && norm(text).startsWith('UNDER INVESTIGATION')) return 'Pending';
   if (k == 'mothertonguedesc' || k == 'moidesc') return portalLabel(text).split(' - ').last;
-  if (k.endsWith('yn') || const {'isrepeater','isrteavailable','gettingfreeeducation'}.contains(k)) {
+  if (canonicalField(key) == 'isRteAvailable') return educationAnswer(text);
+  if (k.endsWith('yn') || k == 'isrepeater') {
     if (const {'YES','Y','1','TRUE','RTE'}.contains(norm(text))) return 'YES';
     if (const {'NO','N','2','0','FALSE','NON-RTE'}.contains(norm(text))) return 'NO';
     return '';
