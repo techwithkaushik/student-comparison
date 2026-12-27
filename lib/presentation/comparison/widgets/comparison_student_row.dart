@@ -11,6 +11,9 @@ const List<String> _admissionDateKeys = <String>[
   'admissionDate',
   'admission_date',
   'Date of Admission',
+  'DOA',
+  'Admission Dt',
+  'Date of Admission in School',
 ];
 
 class ComparisonStudentRow extends StatelessWidget {
@@ -80,14 +83,14 @@ class ComparisonStudentRow extends StatelessWidget {
                     children: [
                       Text(
                         statusText == 'MATCHED'
-                            ? 'Matched'
+                            ? (hasReportMismatch(row) ? 'Field mismatch' : 'Matched')
                             : statusText == 'MISMATCH'
                                 ? 'Mismatch'
                                 : statusText,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w900,
-                          color: statusColor,
+                          color: hasReportMismatch(row) ? scheme.error : statusColor,
                         ),
                       ),
                       Text(
@@ -113,7 +116,7 @@ class ComparisonStudentRow extends StatelessWidget {
                         remark,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 7.5, fontStyle: FontStyle.italic, color: scheme.onSurfaceVariant),
+                        style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: scheme.onSurfaceVariant),
                       ),
                     ),
                   ),
@@ -176,7 +179,7 @@ class ComparisonStudentRow extends StatelessWidget {
             mismatch: row.diffs.contains('NAME_MISMATCH'),
           ),
           ComparisonFieldRow(label: 'DOB', psp: p?.dob, udise: u?.dob, mismatch: row.diffs.contains('DOB_MISMATCH')),
-          ComparisonFieldRow(label: 'Class', psp: p?.studyingClass, udise: u?.classDesc.isNotEmpty == true ? u?.classDesc : u?.classId, mismatch: row.diffs.contains('CLASS_MISMATCH')),
+          ComparisonFieldRow(label: 'Class', psp: p?.classCanonValue, udise: u?.classDesc.isNotEmpty == true ? u?.classDescCanon : u?.classIdCanon, mismatch: row.diffs.contains('CLASS_MISMATCH')),
           ComparisonFieldRow(label: 'SR No.', psp: sr?.psp ?? p?.srNo,
             udise: sr?.udise ?? detail('admnNumber'), mismatch: sr?.mismatch ?? false),
           ComparisonFieldRow(label: 'Admission', psp: date?.psp ?? normalizeDob(_rawValue(p?.raw,_admissionDateKeys)),
@@ -191,7 +194,7 @@ class ComparisonStudentRow extends StatelessWidget {
           ),
           ComparisonFieldRow(label: 'Father', psp: p?.fatherName, udise: u?.fatherName, mismatch: row.diffs.contains('FATHER_MISMATCH')),
           ComparisonFieldRow(label: 'Mother', psp: p?.motherName, udise: u?.motherName, mismatch: row.diffs.contains('MOTHER_MISMATCH')),
-          ComparisonFieldRow(label: 'Gender', psp: p?.gender, udise: _genderLabel(u?.gender), mismatch: row.diffs.contains('GENDER_MISMATCH')),
+          ComparisonFieldRow(label: 'Gender', psp: p?.genderNormValue, udise: _genderLabel(u?.gender), mismatch: row.diffs.contains('GENDER_MISMATCH')),
           ComparisonFieldRow(label: 'Category', psp: p?.categoryNorm, udise: u?.categoryNorm, mismatch: row.diffs.contains('CATEGORY_MISMATCH')),
           ComparisonFieldRow(label: 'Religion', psp: p?.religionNormValue, udise: u?.religionNormValue, mismatch: row.diffs.contains('RELIGION_MISMATCH')),
           ComparisonFieldRow(label: 'Mobile', psp: p?.mobile, udise: u?.mobile, mismatch: row.diffs.contains('MOBILE_MISMATCH')),
@@ -351,7 +354,7 @@ class AadhaarPreviewRow extends StatelessWidget {
             child: Text(
               'Aadhaar',
               style: TextStyle(
-                fontSize: 8.5,
+                fontSize: 11,
                 fontWeight: FontWeight.w800,
                 color: scheme.onSurfaceVariant,
               ),

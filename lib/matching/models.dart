@@ -34,8 +34,8 @@ class PspStudent {
   factory PspStudent.fromJson(Map<String, dynamic> r) {
     return PspStudent(
       nicId: clean(r['Student NIC ID']),
-      srNo: clean(r['SR No.']),
-      aadhaarLast4: last4(r['Aadhar Number']),
+      srNo: clean(r['SR No.'] ?? r['SR No'] ?? r['SR Number'] ?? r['S.R. No.']),
+      aadhaarLast4: last4(r['Aadhar Number'] ?? r['Aadhaar Number']),
       studentName: clean(r['Student Name']),
       fatherName: clean(r['Father Name']),
       motherName: clean(r['Mother Name']),

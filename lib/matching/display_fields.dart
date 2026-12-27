@@ -15,6 +15,7 @@ const _labels = {
   'bloodgroupdesc':'Blood Group', 'isrteavailable':'Getting Free Education',
   'isbplyn':'BPL', 'aaybplyn':'AAY BPL', 'ewsyn':'EWS', 'cwsnyn':'CWSN',
   'moidesc':'Medium of Instruction', 'schooludisecode':'UDISE Code', 'statusdesc':'Status',
+  'rollnumber':'Roll No.', 'doa':'Admission Date', 'srnumber':'SR No.',
   'classpy':'Previous Class','attendancepy':'Previous Year Attendance','exammarkspy':'Previous Year Marks',
   'heightincm':'Height (cm)','weightinkg':'Weight (kg)','facilityyn':'Facilities Provided',
 };
@@ -41,6 +42,7 @@ String displayValue(String key, dynamic v) {
   if (k == 'uuidstatus') {
     return const {'0':'Not verified','1':'Verified','2':'Verification failed'}[text] ?? text;
   }
+  if (const {'classdesc','classid','studyinginclass'}.contains(k)) return classCanon(text);
   if (k == 'gender') return genderNorm(text);
   if (k == 'dob' || k.endsWith('date') || k == 'dateofadmission') return normalizeDob(text);
   if (const {'socialcategory','socialcategorydesc','soccatid'}.contains(k)) return socialCatNorm(text);
@@ -73,7 +75,9 @@ Map<String,String> visibleFields(Map<String,dynamic> raw) {
     final key=entry.key;
     final k=fieldKey(key);
     if (const {'studentid','schoolid','yearid','acyearid','sectionid','formstatus',
-        'apaaridstatus','moiid','centralscholarshipid','statespecificuuidtype'}.contains(k)) continue;
+        'apaaridstatus','moiid','centralscholarshipid','statespecificuuidtype'}.contains(k)) {
+      continue;
+    }
     if (fallback.containsKey(key) && clean(flat[fallback[key]]).isNotEmpty) continue;
     final value=displayValue(key,entry.value);
     if (value.isEmpty || !labels.add(fieldKey(displayLabel(key)))) continue;

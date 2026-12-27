@@ -146,7 +146,7 @@ class ComparisonDetailsDialog extends StatelessWidget {
 
   String _statusLabel(MatchType type) {
     switch (type) {
-      case MatchType.matched: return 'MATCHED';
+      case MatchType.matched: return hasReportMismatch(row) ? 'FIELD MISMATCH' : 'MATCHED';
       case MatchType.mismatch: return 'MISMATCH';
       case MatchType.possibleMatch: return 'REVIEW';
       case MatchType.notInUdise: return 'PSP ONLY';
