@@ -4,34 +4,49 @@ import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
 
-const maxReportSize = 24 * 1024 * 1024;
-
-Future<Uint8List> downloadReportBytes(Uri url, String cookies, String? agent) async {
-  final client = HttpClient()
-    ..connectionTimeout = const Duration(seconds: 20)
-    ..userAgent = agent;
-  try {
-    final request = await client.getUrl(url);
-    // Never forward session cookies to a redirect target.
-    request.followRedirects = false;
-    if (cookies.isNotEmpty) request.headers.set(HttpHeaders.cookieHeader, cookies);
-    final response = await request.close().timeout(const Duration(seconds: 30));
-    if (response.statusCode != 200) throw const FormatException('Download failed');
-    final bytes = BytesBuilder(copy: false);
-    await for (final chunk in response.timeout(const Duration(seconds: 20))) {
-      if (bytes.length + chunk.length > maxReportSize) {
-        throw const FormatException('Report too large');
-      }
-      bytes.add(chunk);
-    }
-    return bytes.takeBytes();
-  } finally {
-    client.close(force: true);
-  }
-}
+import 'udise_roster.dart';
 
 List<Map<String, dynamic>> udiseStudents(Uint8List bytes, String code) {
   dynamic data = jsonDecode(utf8.decode(bytes));
+  if (data is Map && data['format'] == 'udise-school-v1') {
+    final school = data['schoolProfile'];
+    final sections = data['sections'];
+    final records = data['data'];
+    if (school is! Map || school['udiseSchCode'] != code ||
+        school['yearId'] != 13 || data['session'] != '2026-27' ||
+        school['sessionStartDate'] != '01/04/2026' ||
+        school['sessionEndDate'] != '31/03/2027' ||
+        school['schoolId'] == null || records is! List ||
+        sections is! List || records.isEmpty ||
+        records.length != data['count']) {
+      throw const FormatException('Check the school, year and report count.');
+    }
+    final counts = <String,int>{};
+    String group(Map row) => "${row['classId']}/${row['sectionId']}";
+    for (final section in sections) {
+      if (section is! Map || section['schoolId'] != school['schoolId'] ||
+          section['totalEnrolment'] is! int || section['totalEnrolment'] < 0 ||
+          counts.containsKey(group(section))) {
+        throw const FormatException('Invalid section summary');
+      }
+      counts[group(section)] = section['totalEnrolment'] as int;
+    }
+    final converted = <Map<String, dynamic>>[];
+    for (final item in records) {
+      if (item is! Map<String, dynamic>) throw const FormatException('Invalid student');
+      final row = rosterStudent(item, code);
+      final key = group(item['list'] as Map);
+      if (row['schoolId'] != school['schoolId'] || (counts[key] ?? 0) < 1) {
+        throw const FormatException('School or section mismatch');
+      }
+      counts[key] = counts[key]! - 1;
+      converted.add(row);
+    }
+    if (counts.values.any((count) => count != 0)) {
+      throw const FormatException('Incomplete school report');
+    }
+    data = converted;
+  }
   final ids = <String>{};
   final pens = <String>{};
   void checkSchool(Map row) {

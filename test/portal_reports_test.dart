@@ -28,4 +28,27 @@ void main() {
           throwsFormatException);
     }
   });
+
+  test('Import a complete local session export and reject a partial one', () {
+    const common = {'schoolId': 8, 'studentId': 3};
+    const identity = {...common, 'studentName': 'Test', 'classId': 1, 'sectionId': 1};
+    final report = <String,dynamic>{
+      'format':'udise-school-v1','session':'2026-27','count':1,
+      'schoolProfile':{'schoolId':8,'udiseSchCode':'00000000008','yearId':13,
+        'sessionStartDate':'01/04/2026','sessionEndDate':'31/03/2027'},
+      'sections':[{'schoolId':8,'classId':1,'sectionId':1,'totalEnrolment':1}],
+      'data':[{
+        'list':identity,
+        'general':{...identity,'yearId':13},
+        'enrollment':{...common,'admnNumber':'0012'},
+        'facility':{...common,'facilityYn':1},
+      }],
+    };
+    final bytes = utf8.encode(jsonEncode(report));
+    expect(udiseStudents(bytes,'00000000008').single['admnNumber'],'0012');
+    expect(() => udiseStudents(bytes,'00000000009'),throwsFormatException);
+    report['count'] = 2;
+    expect(() => udiseStudents(utf8.encode(jsonEncode(report)),'00000000008'),
+        throwsFormatException);
+  });
 }

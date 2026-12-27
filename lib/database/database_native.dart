@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
-import '../matching/udise_sync_normalization.dart';
 import '../services/portal_reports.dart';
 
 class AppDatabase {
@@ -775,74 +774,6 @@ class AppDatabase {
           : _text(row['minorityId']),
       'raw_json': jsonEncode(stored),
     };
-  }
-
-  Future<void> syncUdiseProfile(String profileId, String code,
-      Map<String, dynamic> student) async {
-    final db = await database;
-    await db.transaction((txn) async {
-      final schools = await txn.query('school_profiles',
-          where: 'id = ? AND udise_code = ?', whereArgs: [profileId, code]);
-      if (schools.length != 1) throw StateError('School changed');
-      final rows = await txn.query('udise_students',
-          where: 'school_udise_code = ? AND student_id = ?',
-          whereArgs: [code, _text(student['studentId'])]);
-      if (rows.length > 1) throw StateError('Ambiguous student');
-      final merged = <String, dynamic>{
-        if (rows.isNotEmpty) ...jsonDecode(rows.single['raw_json'] as String) as Map<String, dynamic>,
-        ...student,
-      };
-      final values = _udiseValues(merged, profileId, code);
-      // Abort on PEN conflicts instead of replacing a different student.
-      if (rows.isEmpty) {
-        await txn.insert('udise_students', values);
-      } else {
-        await txn.update('udise_students', values,
-            where: 'id = ?', whereArgs: [rows.single['id']]);
-      }
-    });
-  }
-
-  // Do not delete an existing school dataset when a portal sync is interrupted.
-  Future<void> saveUdiseRoster(String profileId, String code,
-      List<Map<String, dynamic>> students) async {
-    final db = await database;
-    await db.transaction((txn) async {
-      final school = await txn.query('school_profiles',
-          where: 'id = ? AND udise_code = ?', whereArgs: [profileId, code]);
-      if (school.length != 1 || students.isEmpty) throw StateError('Check school');
-      final existing = await txn.query('udise_students',
-          where: 'school_udise_code = ?', whereArgs: [code]);
-      final byId = {for (final row in existing) _text(row['student_id']): row};
-      if (byId.length != existing.length) throw StateError('Duplicate ID');
-      final batch = txn.batch();
-      for (final student in students) {
-        final id = _text(student['studentId']);
-        if (id.isEmpty || student['yearId'] != 13 || student['schoolUdiseCode'] != code) {
-          throw StateError('Wrong school or year');
-        }
-        final old = byId[id];
-        final merged = <String, dynamic>{};
-        if (old != null) {
-          final raw = jsonDecode(old['raw_json'] as String) as Map<String, dynamic>;
-          if (raw['yearId'] != null && _text(raw['yearId']) != '13') {
-            throw StateError('Different academic year');
-          }
-          if (_text(raw['studentCodeNat']).isNotEmpty &&
-              _text(student['studentCodeNat']) != _text(raw['studentCodeNat'])) {
-            throw StateError('PEN mismatch');
-          }
-          if (_text(raw['yearId']) == '13') merged.addAll(raw);
-        }
-        final values = _udiseValues(mergeSyncedUdise(merged, student), profileId, code);
-        if (old == null) {
-          batch.insert('udise_students', values);
-        } else {
-          batch.update('udise_students', values, where: 'id = ?', whereArgs: [old['id']]);
-        }
-      }
-      await batch.commit(noResult: true);
-    });
   }
 
   Future<void> replaceUdiseRows(List<Map<String, dynamic>> rows, {String? profileId}) async {

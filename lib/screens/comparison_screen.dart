@@ -1,4 +1,5 @@
-import 'school_portal.dart';
+import '../services/native_psp_xls_parser.dart';
+import '../services/portal_reports.dart';
 import '../student_features.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -74,11 +75,32 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
     return out;
   }
 
-  Future<void> _openPortal(SchoolPortal portal) async {
-    final profile = await _bloc.getActiveSchoolProfile();
-    if (!mounted || profile == null) return;
-    await portal.open(context, profile);
-    if (mounted) await _bloc.load();
+  Future<void> _importPspXls() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom, allowedExtensions: ['xls'], withData: true,
+      );
+      final bytes = result?.files.single.bytes;
+      if (bytes == null || !mounted) return;
+      final rows = await NativePspXlsParser().parseReport(bytes);
+      final profile = await _bloc.getActiveSchoolProfile();
+      if (!mounted || profile == null) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Import PSP XLS?'),
+          content: Text("Replace PSP records for ${profile['schoolName']} with ${rows.length} students?"),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Import')),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      await _bloc.importJsonRows(psp: true, rows: rows);
+    } catch (e) {
+      if (mounted) _bloc.setError('PSP import failed: $e');
+    }
   }
 
   Future<void> _importJson(bool pspImport) async {
@@ -95,7 +117,9 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
       if (fileName.toLowerCase() != expectedFileName.toLowerCase()) throw FormatException('Invalid $sourceLabel file name. Expected "$expectedFileName", but "$fileName" was selected.');
       final bytes = file.bytes;
       if (bytes == null) throw Exception('Unable to read selected JSON file.');
-      final rows = await _decodeJsonRows(bytes, pspImport ? 'PSP' : 'UDISE');
+      final rows = pspImport
+          ? await _decodeJsonRows(bytes, 'PSP')
+          : udiseStudents(bytes, expectedCode);
       await _bloc.importJsonRows(psp: pspImport, rows: rows);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$sourceLabel data imported for ${profile['schoolName']?.toString() ?? 'selected school'}.')));
@@ -379,8 +403,7 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
                   tooltip: 'Import / Export',
                   onSelected: (value) {
                     switch (value) {
-                      case 'psp': _openPortal(SchoolPortal.psp); break;
-                      case 'udise': _openPortal(SchoolPortal.udise); break;
+                      case 'import_xls': _importPspXls(); break;
                       case 'import_psp': _importJson(true); break;
                       case 'import_udise': _importJson(false); break;
                       case 'import_legacy_remarks': _importLegacyRemarks(); break;
@@ -391,9 +414,7 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
                     }
                   },
                   itemBuilder: (_) => [
-                    for (final portal in SchoolPortal.values)
-                      PopupMenuItem(value: portal.name, child: Text('${portal.label} Login')),
-                    const PopupMenuDivider(),
+                    const PopupMenuItem(value: 'import_xls', child: Text('Import PSP XLS')),
                     const PopupMenuItem(value: 'import_psp', child: Text('Import PSP JSON')),
                     const PopupMenuItem(value: 'import_udise', child: Text('Import UDISE JSON')),
                     if (!kIsWeb) const PopupMenuItem(value: 'import_legacy_remarks', child: Text('Import remarks from old database')),
