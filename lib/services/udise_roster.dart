@@ -13,7 +13,6 @@ const _source = r'''
   if (!expected || window !== top || location.origin !== 'https://sdms.udiseplus.gov.in'
       || window.udiseRosterState) return;
   const original = window.fetch.bind(window);
-  const summary = new Map();
   // Keep only comparison and school-report fields in the result buffer.
   function select(record, fields) {
     const clean = {};
@@ -36,8 +35,8 @@ const _source = r'''
     }
     return result;
   }
-  let school = '', roster, state = 'Waiting for school', route = '', running = false;
-  let stopped = false, completed = 0, controller, lastList, requested = false;
+  let school = '', roster, state = 'Waiting for school';
+  let stopped = false, completed = 0, controller;
   const sections = [
     ['general', 'cy/students/', 'studentName'],
     ['enrollment', 'v2/students/enrolment/', 'admnNumber'],
@@ -47,9 +46,9 @@ const _source = r'''
     stopped = true;
     state = reason;
     if (controller) controller.abort();
-    roster = lastList = null;
+    roster = null;
   }
-  const current = () => !stopped && route && location.hash.split('?')[0] === route;
+  const current = () => !stopped && school && schoolRoute() === school;
   window.udiseRosterState = () => JSON.stringify({
     state, completed, total: roster ? roster.length : 0,
     ready: state === 'Ready' && !!current()
@@ -59,66 +58,82 @@ const _source = r'''
     if (!current() || state !== 'Ready') return null;
     return JSON.stringify(roster.slice(offset, offset + 20));
   };
-  function advance() {
-    if (!school || stopped || running) return;
-    const match = location.hash.match(/^#\/school\/([^/?]+)\/(schoolDashboard\/cy|listAllStudentCy)\/?(?:\?|$)/);
-    if (!match) return;
-    if (match[1] !== school) return stop('School route mismatch');
-    const target = '#/school/' + match[1] + '/listAllStudentCy';
-    if (route && route.replace(/\/$/, '') !== target) return stop('School changed');
-    const total = summary.get(school);
-    if (!total) { state = 'Waiting for section totals'; return; }
-    if (match[2] !== 'listAllStudentCy') {
-      if (!requested) {
-        requested = true;
-        state = 'Loading all students';
-        location.hash = target;
+  const base = new URL('/p2/api/', location.origin);
+  const schoolRoute = () => {
+    const match = location.hash.match(/^#\/school\/([1-9]\d*)\/(?:schoolDashboard\/cy|listAllStudentCy)\/?(?:\?|$)/);
+    return match ? match[1] : '';
+  };
+  async function get(path, label) {
+    if (!current()) throw Error('School changed');
+    state = label;
+    controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    try {
+      const response = await original(new URL(path, base).href, {
+        method:'GET', credentials:'same-origin', mode:'same-origin',
+        redirect:'error', cache:'no-store', signal:controller.signal
+      });
+      if (!response.ok) {
+        stop('Portal HTTP ' + response.status + ' · sync stopped');
+        throw Error('Portal rejected request');
       }
-      return;
+      const reply = await response.json();
+      if (!current() || !reply || reply.status !== true || reply.data == null ||
+          reply.hasNext === true || Number(reply.totalPages) > 1) {
+        throw Error('Missing or partial response');
+      }
+      return reply.data;
+    } finally {
+      clearTimeout(timeout);
     }
-    route = location.hash.split('?')[0];
-    if (!lastList || lastList.length !== total) {
-      state = 'Waiting for full list · ' + total;
-      return;
-    }
-    const ids = new Set(), pens = new Set();
-    for (const row of lastList) {
-      const key = String(row.studentId), pen = String(row.studentCodeNat || '');
-      if (!/^[1-9]\d*$/.test(key) || ids.has(key) || !row.studentName ||
-          String(row.schoolId) !== school || (row.yearId != null && +row.yearId !== 13) ||
-          (pen && pens.has(pen))) return stop('Invalid school roster');
-      ids.add(key);
-      if (pen) pens.add(pen);
-    }
-    roster = lastList.map(row => ({list: project(row,'general')}));
-    lastList = null;
-    running = true;
-    sync().catch(() => { if (!stopped) stop('Sync interrupted · reload to retry'); });
+  }
+  function validYear(row) {
+    return row.yearId == null || String(row.yearId) === '13';
+  }
+  function group(row) {
+    return String(row.classId) + '/' + String(row.sectionId);
   }
   async function sync() {
-    // SDMS serves the APIs from /p2 even when the SPA uses a different base.
-    const base = new URL('/p2/api/', location.origin);
+    const profile = await get('cy/school/' + school, 'Checking school and session');
+    if (String(profile.schoolId) !== school || String(profile.udiseSchCode) !== expected ||
+        String(profile.yearId) !== '13' || profile.sessionStartDate !== '01/04/2026' ||
+        profile.sessionEndDate !== '31/03/2027') return stop('Check school and session');
+
+    const stats = await get('v2/section/stats/' + school, 'Checking section totals');
+    if (!Array.isArray(stats) || !stats.length) return stop('Missing section totals');
+    const counts = new Map();
+    let total = 0;
+    for (const s of stats) {
+      if (!s || String(s.schoolId) !== school || !validYear(s) || s.classId == null ||
+          s.sectionId == null || counts.has(group(s)) ||
+          !Number.isSafeInteger(s.totalEnrolment) || s.totalEnrolment < 0)
+        return stop('Invalid section totals');
+      counts.set(group(s), s.totalEnrolment);
+      total += s.totalEnrolment;
+    }
+    if (!total) return stop('Empty roster · local data unchanged');
+    const list = await get('cy/students/all/' + school, 'Loading all students');
+    if (!Array.isArray(list) || list.length !== total) return stop('Incomplete school list');
+    const ids = new Set(), pens = new Set();
+    for (const row of list) {
+      if (!row || !row.studentName || String(row.schoolId) !== school ||
+          !validYear(row) || !(counts.get(group(row)) > 0))
+        return stop('School, year or section mismatch');
+      const key = String(row.studentId), pen = String(row.studentCodeNat || '');
+      if (!/^[1-9]\d*$/.test(key) || !Number.isSafeInteger(Number(key)) ||
+          ids.has(key) || (pen && pens.has(pen))) return stop('Invalid student ID or PEN');
+      ids.add(key);
+      if (pen) pens.add(pen);
+      counts.set(group(row), counts.get(group(row)) - 1);
+    }
+    roster = list.map(row => ({list: project(row,'general')}));
     for (const row of roster) {
       for (const [name, path, required] of sections) {
-        if (!current()) return stop('List closed');
-        state = 'Reading ' + name;
-        controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 20000);
-        let reply;
-        try {
-          const response = await original(new URL(path + row.list.studentId, base).href, {
-            method:'GET', credentials:'same-origin', mode:'same-origin',
-            redirect:'error', cache:'no-store', signal:controller.signal
-          });
-          if (!response.ok) return stop('Portal HTTP ' + response.status + ' · sync stopped');
-          reply = await response.json();
-        } finally { clearTimeout(timeout); }
-        if (!current()) return;
-        const d = reply && reply.data;
-        if (!reply || reply.status !== true || !d || typeof d !== 'object' ||
-            !(required in d) || String(d.studentId) !== String(row.list.studentId) ||
-            String(d.schoolId) !== school || (d.yearId != null && +d.yearId !== 13) ||
-            (name === 'general' && (+d.yearId !== 13 || (d.studentCodeNat &&
+        const d = await get(path + row.list.studentId, 'Reading ' + name);
+        if (typeof d !== 'object' || !(required in d) ||
+            String(d.studentId) !== String(row.list.studentId) ||
+            String(d.schoolId) !== school || !validYear(d) ||
+            (name === 'general' && (String(d.yearId) !== '13' || (d.studentCodeNat &&
               String(d.studentCodeNat) !== String(row.list.studentCodeNat)))))
           return stop('Profile or session mismatch');
         row[name] = project(d,name);
@@ -128,48 +143,25 @@ const _source = r'''
     }
     if (current()) state = 'Ready';
   }
-  function inspect(url, reply) {
-    if (stopped || !url || new URL(url).origin !== location.origin ||
-        !reply || reply.status !== true || !reply.data) return;
-    const d = reply.data;
-    if (d.activeYearId != null && +d.activeYearId !== 13) return stop('Wrong year');
-    if (d.udiseSchCode && d.schoolId && 'sessionStartDate' in d) {
-      if (String(d.udiseSchCode) !== expected || +d.yearId !== 13 ||
-          d.sessionStartDate !== '01/04/2026' || d.sessionEndDate !== '31/03/2027' ||
-          (school && school !== String(d.schoolId))) return stop('Check school and session');
-      school = String(d.schoolId);
-    } else if (Array.isArray(d) && d.length && d[0] && d[0].schoolId) {
-      if (d.every(s => s && s.schoolId === d[0].schoolId && s.sectionId != null &&
-          Number.isInteger(s.totalEnrolment) && s.totalEnrolment >= 0)) {
-        summary.set(String(d[0].schoolId), d.reduce((n,s) => n + s.totalEnrolment, 0));
-      } else if (!running && /\/listAllStudentCy\/?(?:\?|$)/.test(location.hash) &&
-          d.every(s => s && s.studentId && s.studentName)) lastList = d;
+  function advance() {
+    if (stopped) return;
+    if (school) {
+      if (!current()) stop('School dashboard closed');
+      return;
     }
-    advance();
+    school = schoolRoute();
+    if (!school) return;
+    sync().catch(() => { if (!stopped) stop('Sync interrupted · reload to retry'); });
   }
-  const send = XMLHttpRequest.prototype.send;
-  XMLHttpRequest.prototype.send = function(...args) {
-    this.addEventListener('load', () => {
-      try {
-        if (this.status !== 200) return;
-        const d = this.responseType === 'json' ? this.response : JSON.parse(this.responseText);
-        inspect(this.responseURL, d);
-      } catch (_) {}
-    }, {once:true});
-    return send.apply(this,args);
-  };
-  window.fetch = function(...args) {
-    const result = original(...args);
-    result.then(r => {
-      if (r.ok && /json/i.test(r.headers.get('content-type') || ''))
-        return r.clone().json().then(d => inspect(r.url,d));
-    }).catch(()=>{});
-    return result;
-  };
-  window.addEventListener('hashchange', () => {
-    if (running && !current()) stop('List closed');
+  window.addEventListener('hashchange', advance);
+  window.addEventListener('pagehide', () => stop('Page closed'), {once:true});
+  // Angular may update the fragment via replaceState without a hashchange.
+  const monitor = setInterval(() => {
+    if (stopped) clearInterval(monitor);
     else advance();
-  });
+  }, 1000);
+  if (document.readyState === 'complete') advance();
+  else window.addEventListener('load', advance, {once:true});
 })();
 ''';
 

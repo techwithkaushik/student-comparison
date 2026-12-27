@@ -1,51 +1,65 @@
-// Offline WebView checks. No portal requests or student fixtures.
+// Offline WebView checks. No live requests or real students.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const source = fs.readFileSync('lib/services/udise_roster.dart', 'utf8')
   .split("r'''")[1].split("'''")[0].replace('__EXPECTED__','"00000000001"');
-async function scenario(mode) {
-  const location = new URL('https://sdms.udiseplus.gov.in/example/#/school/1/schoolDashboard/cy');
-  if (mode === 'otherSchool') location.hash = '#/school/2/schoolDashboard/cy';
-  const requests = [];
-  class X extends EventTarget {
-    send(data) {
-      this.responseURL = location.href;
-      this.responseType = 'json';
-      this.response = {status:true,data};
-      this.status = 200;
-      this.dispatchEvent(new Event('load'));
-    }
-  }
-  const page = new EventTarget();
-  page.fetch = async (url, options) => {
-    assert.equal(options.method, 'GET');
-    assert.equal(options.redirect, 'error');
-    requests.push(url);
-    const studentId = Number(url.split('/').pop());
-    const row = {schoolId:1, studentId, yearId:13, studentName:'Test',
-      admnNumber:'001', facilityYn:1};
-    if (mode === 'wrong') row.studentId++;
-    return {ok:mode!=='expired',status:403,json:async()=>({status:true,data:row})};
+async function scenario(mode, n=2) {
+  const location = new URL('https://sdms.udiseplus.gov.in/example/#/login');
+  const requests = [], page = new EventTarget();
+  const base = 'https://sdms.udiseplus.gov.in/p2/api/';
+  const school = {schoolId:1,yearId:mode==='old'?12:13,
+    udiseSchCode:mode==='otherSchool'?'00000000002':'00000000001',
+    sessionStartDate:'01/04/2026',sessionEndDate:'31/03/2027'};
+  const stats = [{schoolId:1,classId:1,sectionId:1,totalEnrolment:n}];
+  const list = Array.from({length:n},(_,i)=>({schoolId:1,studentId:i+2,
+    studentName:'Test',classId:1,sectionId:1,acYearId:9,yearId:null}));
+  if(mode==='partial') list.pop();
+  if(mode==='duplicate') list[1].studentId=2;
+  if(mode==='section') list[1].sectionId=2;
+  if(mode==='mixed') list[1].schoolId=2;
+  const initial = ['cy/school/1','v2/section/stats/1','cy/students/all/1'];
+  page.fetch = async (url,options) => {
+    assert.equal(options.method,'GET');
+    assert.equal(options.redirect,'error');
+    assert.equal(options.credentials,'same-origin');
+    assert(url.startsWith(base));
+    const path=url.slice(base.length);
+    requests.push(path);
+    const index=initial.indexOf(path);
+    const data=index>=0?[school,stats,list][index]:{
+      schoolId:1, studentId:Number(path.split('/').pop())+(mode==='wrong'?1:0),
+      yearId:13, studentName:'Test', admnNumber:'001', facilityYn:1
+    };
+    if(mode==='cancel' && requests.length===3) page.cancelUdiseRoster();
+    return {ok:mode!=='expired',status:403,json:async()=>({status:true,data})};
   };
-  new Function('window','top','location','XMLHttpRequest','setTimeout',source)(
-    page,page,location,X,(fn,t)=>{if (t===400) fn();});
-  const emit = data=>new X().send(data);
-  emit([{schoolId:1,sectionId:1,totalEnrolment:2}]);
-  emit({schoolId:1,yearId:mode==='old'?12:13,udiseSchCode:'00000000001',
-    sessionStartDate:'01/04/2026',sessionEndDate:'31/03/2027'});
-  const row = {schoolId:1, studentId:2,studentName:'Test',acYearId:9};
-  emit([row]);
+  new Function('window','top','location','document','setTimeout','setInterval',source)(
+    page,page,location,{readyState:'complete'},(fn,t)=>{if(t===400)fn();},()=>0);
   assert.equal(requests.length,0);
-  emit([row,{...row,studentId:3}]);
+  location.hash='#/school/1/schoolDashboard/cy';
+  page.dispatchEvent(new Event('hashchange'));
+  page.dispatchEvent(new Event('hashchange'));
   await new Promise(resolve=>setImmediate(resolve));
-  const result=JSON.parse(page.udiseRosterState());
-  assert.equal(result.ready, mode==='ok');
-  assert.equal(requests.length,mode==='ok'?6:['old','otherSchool'].includes(mode)?0:1);
-  if (result.ready) {
-    assert.equal(JSON.parse(page.takeUdiseRoster(0)).length,2);
-    assert.deepEqual(requests,[2,3].flatMap(id=>[
+  const state=JSON.parse(page.udiseRosterState());
+  assert.equal(state.ready,mode==='ok',mode);
+  if(mode==='ok'){
+    assert.equal(state.completed,n);
+    assert.deepEqual(requests,[...initial,...list.flatMap(row=>[
       'cy/students/', 'v2/students/enrolment/', 'v2/students/facility/'
-    ].map(path=>'https://sdms.udiseplus.gov.in/p2/api/'+path+id)));
+    ].map(path=>path+row.studentId))]);
+    const rows=[];
+    for(let offset=0;offset<n;offset+=20) rows.push(...JSON.parse(page.takeUdiseRoster(offset)));
+    assert.equal(rows.length,n);
+    assert.equal(rows[n-1].enrollment.admnNumber,'001');
+    assert.equal(location.hash,'#/school/1/schoolDashboard/cy');
+    console.log(n,'students,', requests.length,'mock requests');
+  } else {
+    assert.equal(page.takeUdiseRoster(0),null);
+    assert.equal(requests.length, ['old','otherSchool','expired'].includes(mode)?1:mode==='wrong'?4:3,mode);
   }
 }
-(async()=>{for(const mode of ['ok','wrong','expired','old','otherSchool']) await scenario(mode);})();
+(async()=>{
+  for(const mode of ['ok','wrong','expired','old','otherSchool','mixed','section','duplicate','partial','cancel'])
+    await scenario(mode);
+  await scenario('ok',239);
+})();
