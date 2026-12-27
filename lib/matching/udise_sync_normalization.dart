@@ -24,7 +24,12 @@ Map<String, dynamic> normalizeSyncedUdise(Map<String, dynamic> input) {
   final category = socialCatNorm(row['socialCategoryDesc'] ?? row['socCatId']);
   final religion = religionNorm(row['minorityDesc'] ?? row['minorityId']);
   if (category.isNotEmpty) row['socialCategoryDesc'] = category;
-  if (religion.isNotEmpty) row['minorityDesc'] = religion;
+  if (religion.isNotEmpty) {
+    row['minorityDesc'] = religion;
+  } else if (row.containsKey('minorityDesc')) {
+    // An explicit NA must not become a religion through the numeric fallback.
+    row['minorityDesc'] = 'NA';
+  }
   return row;
 }
 

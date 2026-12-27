@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/home_bloc.dart';
+import '../matching/normalizers.dart';
 import '../data/repositories/app_repository.dart';
 import '../bloc/comparison_bloc.dart';
 import '../data/repositories/comparison_repository.dart';
@@ -970,6 +971,8 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 8),
               _codeLine(Icons.confirmation_number_outlined, 'UDISE Code', profile['udiseCode']?.toString() ?? ''),
               const SizedBox(height: 14),
+              if (profile['udiseProfile'] is Map)
+                _schoolInfo(profile['udiseProfile'] as Map),
               _schoolDashboard(profile),
               const SizedBox(height: 14),
               Align(
@@ -984,6 +987,36 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _schoolInfo(Map profile) {
+    final details = {
+      'State': clean(profile['stateName']),
+      'District': clean(profile['districtName']),
+      'Block': clean(profile['blockName']),
+      'Category': portalLabel(profile['categoryDesc']),
+      'Management': portalLabel(profile['schMgmtDesc']),
+      'Head of school': clean(profile['hmName']),
+      if (profile['classFrom'] != null && profile['classTo'] != null)
+        'Classes': "${profile['classFrom']} – ${profile['classTo']}",
+    };
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(bottom: 12),
+      leading: const Icon(Icons.school_outlined),
+      title: Text("UDISE+  ·  ${profile['session']}"),
+      children: [
+        for (final item in details.entries)
+          if (item.value.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(flex: 2, child: Text(item.key)),
+                Expanded(flex: 3, child: Text(item.value, style: const TextStyle(fontWeight: FontWeight.w600))),
+              ]),
+            ),
+      ],
     );
   }
 

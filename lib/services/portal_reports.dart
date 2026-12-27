@@ -6,7 +6,8 @@ import 'package:path_provider/path_provider.dart';
 
 import 'udise_roster.dart';
 
-List<Map<String, dynamic>> udiseStudents(Uint8List bytes, String code) {
+List<Map<String, dynamic>> udiseStudents(Uint8List bytes, String code,
+    {Map<String, dynamic>? schoolDetails}) {
   dynamic data = jsonDecode(utf8.decode(bytes));
   if (data is Map && data['format'] == 'udise-school-v1') {
     final school = data['schoolProfile'];
@@ -45,6 +46,12 @@ List<Map<String, dynamic>> udiseStudents(Uint8List bytes, String code) {
     if (counts.values.any((count) => count != 0)) {
       throw const FormatException('Incomplete school report');
     }
+    schoolDetails?.addAll({
+      for (final entry in school.entries)
+        if (entry.value is String || entry.value is num || entry.value is bool)
+          entry.key.toString(): entry.value,
+      'session': data['session'],
+    });
     data = converted;
   }
   final ids = <String>{};

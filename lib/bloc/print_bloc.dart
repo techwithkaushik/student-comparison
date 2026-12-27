@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../data/repositories/print_repository.dart';
 import '../matching/models.dart';
+import '../matching/display_fields.dart';
 import '../printing/native_print_service.dart';
 
 class PrintSettingsState extends Equatable {
@@ -301,17 +302,13 @@ class PrintReportBloc extends Bloc<PrintReportEvent, PrintReportState> {
   }
 
   String _normKey(String key) => key.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
-  String _label(String key) {
-    final s = key.replaceAll(RegExp(r'[_-]+'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (s.isEmpty) return key;
-    return s.split(' ').map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}').join(' ');
-  }
+  String _label(String key) => displayLabel(key);
   List<MapEntry<String, String>> _availableFields() {
     final out = <MapEntry<String, String>>[];
     final seen = <String>{};
     for (final row in state.sourceRows) {
       final raw = state.source == 'PSP' ? row.psp!.raw : row.udise!.raw;
-      for (final key in raw.keys) {
+      for (final key in visibleFields(raw).keys) {
         final trimmed = key.trim();
         if (trimmed.isEmpty || _normKey(trimmed) == 'sno') continue;
         if (seen.add(trimmed)) out.add(MapEntry(trimmed, _label(trimmed)));
@@ -402,27 +399,19 @@ class PrintReportBloc extends Bloc<PrintReportEvent, PrintReportState> {
       return MapEntry(key, header.isEmpty ? fallback : header);
     }).toList(growable: false);
   }
-  String _valueFor(ComparisonRow row, String requested) {
-    final raw = state.source == 'PSP' ? row.psp!.raw : row.udise!.raw;
-    final target = _normKey(requested);
-    for (final entry in raw.entries) {
-      if (_normKey(entry.key) != target) continue;
-      final value = entry.value?.toString().trim() ?? '';
-      if (target == 'gettingfreeeducation') {
-        final normalized = value.toLowerCase();
-        return (normalized == 'yes' || normalized == 'y' || normalized == 'true' || normalized == '1') ? 'YES' : 'NO';
-      }
-      return value;
-    }
-    return '';
-  }
   List<List<String>> buildTable() {
     final columns = selectedColumns();
-    return state.printableRows.asMap().entries.map((entry) => <String>[
-      '${entry.key + 1}',
-      ...columns.map((c) => _valueFor(entry.value, c.key)),
-    ]).toList(growable: false);
+    return state.printableRows.asMap().entries.map((entry) {
+      final row = entry.value;
+      final raw = state.source == 'PSP' ? row.psp!.raw : row.udise!.raw;
+      final values = visibleFields(raw).map((k,v) => MapEntry(_normKey(k),v));
+      return <String>[
+        '${entry.key + 1}',
+        for (final c in columns) values[_normKey(c.key)] ?? '',
+      ];
+    }).toList(growable: false);
   }
+
   Future<void> _onPrint(PrintReportPrintRequested event, Emitter<PrintReportState> emit) async {
     if (!state.valid) {
       final error = StateError('Please select a class and at least one field.');

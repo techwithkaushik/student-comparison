@@ -402,7 +402,9 @@ final class ComparisonJsonImportRequested extends ComparisonEvent {
   final bool psp;
   final List<Map<String, dynamic>> rows;
   final Completer<void> completer;
-  const ComparisonJsonImportRequested({required this.psp, required this.rows, required this.completer});
+  final Map<String, dynamic>? schoolDetails;
+  const ComparisonJsonImportRequested({required this.psp, required this.rows,
+      required this.completer, this.schoolDetails});
   @override List<Object?> get props => [psp, rows];
 }
 final class ComparisonLegacyRemarksImportRequested extends ComparisonEvent {
@@ -641,7 +643,11 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
       if (event.psp) {
         await _repository.replacePspRows(event.rows);
       } else {
-        await _repository.replaceUdiseRows(event.rows);
+        if (event.schoolDetails?.isNotEmpty ?? false) {
+          await _repository.importUdiseReport(event.rows, event.schoolDetails!);
+        } else {
+          await _repository.replaceUdiseRows(event.rows);
+        }
       }
       if (!event.completer.isCompleted) event.completer.complete();
       add(const ComparisonLoadRequested());
@@ -817,8 +823,8 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
   void setSearch(String value) => add(ComparisonSearchChanged(value));
   void setSearchActive(bool value) => add(ComparisonSearchActivityChanged(value));
   void setError(String message) => add(ComparisonErrorChanged(message));
-  Future<void> importJsonRows({required bool psp, required List<Map<String, dynamic>> rows}) {
-    final c = Completer<void>(); add(ComparisonJsonImportRequested(psp: psp, rows: rows, completer: c)); return c.future;
+  Future<void> importJsonRows({required bool psp, required List<Map<String, dynamic>> rows, Map<String, dynamic>? schoolDetails}) {
+    final c = Completer<void>(); add(ComparisonJsonImportRequested(psp: psp, rows: rows, completer: c, schoolDetails: schoolDetails)); return c.future;
   }
   Future<int> importLegacyRemarks(List<int> bytes) {
     final c = Completer<int>(); add(ComparisonLegacyRemarksImportRequested(bytes: bytes, completer: c)); return c.future;

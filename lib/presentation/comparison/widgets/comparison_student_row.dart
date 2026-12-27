@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../matching/models.dart';
+import '../../../matching/normalizers.dart';
 import '../../../matching/shared_fields.dart';
 import 'comparison_details_dialog.dart';
 
@@ -48,6 +49,11 @@ class ComparisonStudentRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final p = row.psp;
     final u = row.udise;
+    final fields = p != null && u != null ? sharedFields(p,u).toList() : <SharedField>[];
+    final admission = u?.raw['enrollment'];
+    String? detail(String key) => (admission is Map ? admission[key] : null)?.toString() ?? u?.raw[key]?.toString();
+    final sr = fields.where((f)=>f.label=='SR No.').firstOrNull;
+    final date = fields.where((f)=>f.label=='Admission Date').firstOrNull;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 4),
@@ -79,7 +85,7 @@ class ComparisonStudentRow extends StatelessWidget {
                                 ? 'Mismatch'
                                 : statusText,
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: 12,
                           fontWeight: FontWeight.w900,
                           color: statusColor,
                         ),
@@ -87,7 +93,7 @@ class ComparisonStudentRow extends StatelessWidget {
                       Text(
                         '${row.score}%',
                         style: TextStyle(
-                          fontSize: 9,
+                          fontSize: 11,
                           fontWeight: FontWeight.w900,
                           color: statusColor,
                         ),
@@ -97,56 +103,8 @@ class ComparisonStudentRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
 
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'SR: ${p?.srNo.trim().isNotEmpty == true ? p!.srNo : '—'}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: scheme.onSurface,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: rteText == 'RTE'
-                                ? Colors.orange.withValues(alpha: .14)
-                                : scheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                          child: Text(
-                            rteText,
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w900,
-                              color: rteText == 'RTE'
-                                  ? Colors.orange.shade800
-                                  : scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      'Admission: ${_rawValue(p?.raw, _admissionDateKeys) ?? '—'}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-                const Spacer(),
+                Expanded(child: Text(rteText, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: scheme.primary))),
                 if (remark.isNotEmpty)
                   Flexible(
                     child: Padding(
@@ -180,13 +138,13 @@ class ComparisonStudentRow extends StatelessWidget {
             ),
           ),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
             color: scheme.surfaceContainerHighest,
             child: Row(
               children: [
                 Expanded(
                   flex: 2,
-                  child: Text('FIELD', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: scheme.onSurfaceVariant)),
+                  child: Text('FIELD', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: scheme.onSurfaceVariant)),
                 ),
                 Expanded(
                   flex: 3,
@@ -219,6 +177,10 @@ class ComparisonStudentRow extends StatelessWidget {
           ),
           ComparisonFieldRow(label: 'DOB', psp: p?.dob, udise: u?.dob, mismatch: row.diffs.contains('DOB_MISMATCH')),
           ComparisonFieldRow(label: 'Class', psp: p?.studyingClass, udise: u?.classDesc.isNotEmpty == true ? u?.classDesc : u?.classId, mismatch: row.diffs.contains('CLASS_MISMATCH')),
+          ComparisonFieldRow(label: 'SR No.', psp: sr?.psp ?? p?.srNo,
+            udise: sr?.udise ?? detail('admnNumber'), mismatch: sr?.mismatch ?? false),
+          ComparisonFieldRow(label: 'Admission', psp: date?.psp ?? normalizeDob(_rawValue(p?.raw,_admissionDateKeys)),
+            udise: date?.udise ?? normalizeDob(detail('admnStartDate')), mismatch: date?.mismatch ?? false),
           PenApaarFieldRow(
             psp: p?.nicId,
             pen: u?.studentCodeNat,
@@ -234,8 +196,7 @@ class ComparisonStudentRow extends StatelessWidget {
           ComparisonFieldRow(label: 'Religion', psp: p?.religionNormValue, udise: u?.religionNormValue, mismatch: row.diffs.contains('RELIGION_MISMATCH')),
           ComparisonFieldRow(label: 'Mobile', psp: p?.mobile, udise: u?.mobile, mismatch: row.diffs.contains('MOBILE_MISMATCH')),
           AadhaarPreviewRow(row: row),
-          if (p != null && u != null)
-            for (final field in sharedFields(p, u))
+          for (final field in fields.where((f)=>f!=sr && f!=date))
               ComparisonFieldRow(
                 label: field.label,
                 psp: field.psp,
@@ -283,13 +244,13 @@ class PenApaarFieldRow extends StatelessWidget {
     final penValue = (pen ?? '').trim().isEmpty ? '—' : pen!.trim();
     final apaarValue = (apaarId ?? '').trim();
     final style = TextStyle(
-      fontSize: 10,
+      fontSize: 12,
       fontWeight: FontWeight.w600,
       color: scheme.onSurface,
     );
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
@@ -305,7 +266,7 @@ class PenApaarFieldRow extends StatelessWidget {
             child: Text(
               'NIC ID / PEN',
               style: TextStyle(
-                fontSize: 9.5,
+                fontSize: 11,
                 fontWeight: FontWeight.w800,
                 color: scheme.onSurfaceVariant,
               ),
@@ -334,7 +295,7 @@ class PenApaarFieldRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: style.copyWith(
-                      fontSize: 9,
+                      fontSize: 11,
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
@@ -360,23 +321,23 @@ class AadhaarPreviewRow extends StatelessWidget {
     final uLast4 = row.udise?.uuidLast4.trim() ?? '';
     final p = row.psp == null
         ? '—'
-        : (pLast4.isEmpty ? 'Not Found' : '****$pLast4');
+        : (pLast4.isEmpty ? 'Not Found' : maskedAadhaar(pLast4));
     final u = row.udise == null
         ? '—'
-        : (uLast4.isEmpty ? 'Not Found' : '****$uLast4');
+        : (uLast4.isEmpty ? 'Not Found' : maskedAadhaar(uLast4));
     final status = row.udise?.uuidStatus.trim() ?? '';
     final verified = status == '1';
     final hasStatus = status == '0' || status == '1' || status == '2';
     final mismatch = row.diffs.contains('AADHAAR_MISMATCH');
 
     final valueStyle = TextStyle(
-      fontSize: 9.5,
+      fontSize: 11,
       fontWeight: mismatch ? FontWeight.w800 : FontWeight.w600,
       color: mismatch ? scheme.error : scheme.onSurface,
     );
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(color: scheme.outlineVariant.withValues(alpha: .45)),
@@ -425,7 +386,7 @@ class AadhaarPreviewRow extends StatelessWidget {
                       Text(
                         verified ? '✓' : '✗',
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: 12,
                           height: 1,
                           fontWeight: FontWeight.w900,
                           color: verified ? Colors.green.shade700 : scheme.error,
@@ -465,12 +426,12 @@ class ComparisonFieldRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final p = (psp ?? '').trim().isEmpty ? '—' : psp!.trim();
     final u = (udise ?? '').trim().isEmpty ? '—' : udise!.trim();
-    final style = TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: scheme.onSurface);
-    return Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3), decoration: BoxDecoration(border: Border(bottom: BorderSide(color: scheme.outlineVariant.withValues(alpha: .45)))),
+    final style = TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: scheme.onSurface);
+    return Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5), decoration: BoxDecoration(border: Border(bottom: BorderSide(color: scheme.outlineVariant.withValues(alpha: .45)))),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(flex: 2, child: Text(label, style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: scheme.onSurfaceVariant))),
-        Expanded(flex: 3, child: Text(p, maxLines: 1, overflow: TextOverflow.ellipsis, style: mismatch ? style.copyWith(fontWeight: FontWeight.w800, color: scheme.error) : style)),
-        Expanded(flex: 3, child: Text(u, maxLines: 1, overflow: TextOverflow.ellipsis, style: mismatch ? style.copyWith(fontWeight: FontWeight.w800, color: scheme.error) : style)),
+        Expanded(flex: 2, child: Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: scheme.onSurfaceVariant))),
+        Expanded(flex: 3, child: Text(p, style: mismatch ? style.copyWith(fontWeight: FontWeight.w800, color: scheme.error) : style)),
+        Expanded(flex: 3, child: Text(u, style: mismatch ? style.copyWith(fontWeight: FontWeight.w800, color: scheme.error) : style)),
       ]));
   }
 }

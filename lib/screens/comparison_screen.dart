@@ -37,6 +37,7 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
   final TextEditingController _searchController = TextEditingController();
   final Map<String, Map<String, String>> _pspDrafts = <String, Map<String, String>>{};
   Timer? _searchDebounce;
+  String? _importedSchool;
 
   List<ComparisonRow> get _rows => _bloc.state.rows;
   bool get _loadingData => _bloc.state.status == ComparisonStatus.loading || _bloc.state.status == ComparisonStatus.initial;
@@ -117,12 +118,15 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
       if (fileName.toLowerCase() != expectedFileName.toLowerCase()) throw FormatException('Invalid $sourceLabel file name. Expected "$expectedFileName", but "$fileName" was selected.');
       final bytes = file.bytes;
       if (bytes == null) throw Exception('Unable to read selected JSON file.');
+      final schoolDetails = <String, dynamic>{};
       final rows = pspImport
           ? await _decodeJsonRows(bytes, 'PSP')
-          : udiseStudents(bytes, expectedCode);
-      await _bloc.importJsonRows(psp: pspImport, rows: rows);
+          : udiseStudents(bytes, expectedCode, schoolDetails: schoolDetails);
+      await _bloc.importJsonRows(psp: pspImport, rows: rows, schoolDetails: schoolDetails);
+      final name = schoolDetails['schoolName']?.toString().trim() ?? '';
+      if (mounted && name.isNotEmpty) setState(() => _importedSchool = name);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$sourceLabel data imported for ${profile['schoolName']?.toString() ?? 'selected school'}.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${rows.length} $sourceLabel students · ${_importedSchool ?? profile['schoolName'] ?? 'selected school'}')));
     } catch (e) {
       if (!mounted) return;
       _bloc.setError('JSON import failed: $e');
@@ -390,7 +394,7 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
                   _searchDebounce = Timer(const Duration(milliseconds: 180), () { if (mounted) _bloc.setSearch(value); });
                 },
                 decoration: const InputDecoration(hintText: 'Search name, NIC, PEN...', border: InputBorder.none, isDense: true),
-              ) : Text(widget.schoolName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              ) : Text(_importedSchool ?? widget.schoolName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
               actions: [
                 if (!_searchActive) Center(child: Padding(padding: const EdgeInsets.only(right: 2), child: Text('${filtered.length}/${_rows.length}', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600)))),
                 IconButton(tooltip: _searchActive ? 'Close search' : 'Search', icon: Icon(_searchActive ? Icons.close_rounded : Icons.search_rounded), onPressed: () {

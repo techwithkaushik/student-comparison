@@ -18,6 +18,10 @@ class ComparisonRepository {
   Future<void> replaceUdiseRows(List<Map<String, dynamic>> rows) =>
       _database.replaceUdiseRows(rows);
 
+  Future<void> importUdiseReport(List<Map<String, dynamic>> rows,
+      Map<String, dynamic> schoolDetails) =>
+      _database.replaceUdiseRows(rows, schoolDetails: schoolDetails);
+
   Future<int> importLegacyRemarks(List<int> bytes) =>
       _database.importLegacyRemarksBytes(bytes);
 

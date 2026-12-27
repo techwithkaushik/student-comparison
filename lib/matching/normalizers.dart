@@ -26,10 +26,21 @@ String last4(dynamic value) {
   return d.length <= 4 ? d : d.substring(d.length - 4);
 }
 
+String portalLabel(dynamic value) =>
+    clean(value).replaceFirst(RegExp(r'^\d+\s*[-–:]\s*'), '').trim();
+
+String maskedAadhaar(dynamic value) {
+  final d = digits(value);
+  if (d.length < 4) return '';
+  final suffix = last4(d);
+  return suffix == '9999' ? '' : '**** **** $suffix';
+}
+
 String normalizeDob(dynamic value) {
   var s = clean(value);
   if (s.isEmpty) return '';
 
+  s = s.replaceFirst(RegExp(r'[ T]\d{1,2}:\d{2}.*$'), '').trim();
   final iso = RegExp(r'^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ].*)?$').firstMatch(s);
   if (iso != null) {
     s = '${iso[3]}/${iso[2]}/${iso[1]}';
@@ -133,7 +144,8 @@ String genderNorm(dynamic value) {
 }
 
 String socialCatNorm(dynamic value) {
-  final s = norm(value);
+  final s = norm(portalLabel(value));
+  if (s == 'NA' || s == 'N/A') return '';
 
   switch (s) {
     case 'GENERAL':
@@ -162,7 +174,7 @@ String socialCatNorm(dynamic value) {
 }
 
 String religionNorm(dynamic value) {
-  final s = norm(value);
+  final s = norm(portalLabel(value));
 
   switch (s) {
     case 'MUSLIM':
@@ -193,6 +205,8 @@ String religionNorm(dynamic value) {
     case 'NON MINORITY':
     case '7':
       return 'HINDU';
+    case 'N/A':
+    case 'NOT APPLICABLE':
     case 'NA':
     case '':
       return '';

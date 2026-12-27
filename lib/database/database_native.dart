@@ -13,7 +13,7 @@ class AppDatabase {
   static final AppDatabase instance = AppDatabase._();
 
   static const _dbName = 'student_comparison.db';
-  static const _dbVersion = 5;
+  static const _dbVersion = 6;
   static const _publicFolder = '/storage/emulated/0/StudentComparison';
 
   Database? _db;
@@ -30,6 +30,9 @@ class AppDatabase {
         if (oldVersion < 3) await _upgradeToV3(db);
         if (oldVersion < 4) await _upgradeToV4(db);
         if (oldVersion < 5) await _upgradeToV5(db);
+        if (oldVersion < 6) {
+          await db.execute('ALTER TABLE school_profiles ADD COLUMN udise_profile TEXT');
+        }
       },
     );
 
@@ -55,6 +58,7 @@ class AppDatabase {
         school_name TEXT NOT NULL,
         psp_code TEXT NOT NULL UNIQUE,
         udise_code TEXT NOT NULL UNIQUE,
+        udise_profile TEXT,
         created_at TEXT NOT NULL
       )
     ''');
@@ -360,6 +364,8 @@ class AppDatabase {
             'pspCode': _text(row['psp_code']),
             'udiseCode': _text(row['udise_code']),
             'createdAt': _text(row['created_at']),
+            if (_text(row['udise_profile']).isNotEmpty)
+              'udiseProfile': jsonDecode(_text(row['udise_profile'])),
           },
         )
         .toList();
@@ -565,6 +571,7 @@ class AppDatabase {
             'school_name': name,
             'psp_code': psp,
             'udise_code': udise,
+            if (oldUdise != udise) 'udise_profile': null,
           },
           where: 'id = ?',
           whereArgs: [profileId],
@@ -776,7 +783,7 @@ class AppDatabase {
     };
   }
 
-  Future<void> replaceUdiseRows(List<Map<String, dynamic>> rows, {String? profileId}) async {
+  Future<void> replaceUdiseRows(List<Map<String, dynamic>> rows, {String? profileId, Map<String, dynamic>? schoolDetails}) async {
     final db = await database;
     final profile = profileId == null
         ? await _requireActiveProfile()
@@ -785,6 +792,18 @@ class AppDatabase {
     final schoolUdiseCode = _text(profile['udiseCode']);
 
     await db.transaction((txn) async {
+      if (schoolDetails != null) {
+        if (_text(schoolDetails['udiseSchCode']) != schoolUdiseCode ||
+            schoolDetails['yearId'] != 13 || rows.isEmpty) {
+          throw const FormatException('School or session mismatch');
+        }
+        final name = _text(schoolDetails['schoolName']);
+        final updated = await txn.update('school_profiles', {
+          if (name.isNotEmpty) 'school_name': name,
+          'udise_profile': jsonEncode(schoolDetails),
+        }, where: 'id = ? AND udise_code = ?', whereArgs: [schoolProfileId, schoolUdiseCode]);
+        if (updated != 1) throw StateError('Selected school changed');
+      }
       // Include legacy/unlinked rows for this UDISE code so a replace
       // import truly reflects the selected JSON file's student count.
       await txn.delete(

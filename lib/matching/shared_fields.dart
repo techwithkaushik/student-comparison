@@ -38,9 +38,9 @@ const _skip = {
 };
 
 const _aliases = <String, List<String>>{
-  'admnNumber': ['SR No.', 'SR Number', 'Scholar No', 'Scholar Register No',
+  'admnNumber': ['SR No.', 'SR', 'S.R. Number', 'SR No (Admission No)', 'Scholar No.', 'SR Number', 'Scholar No', 'Scholar Register No',
     'Admission No', 'Admission Number', 'Admission SR No', 'Admission Serial Number'],
-  'admnStartDate': ['Admission Date','Date of Admission','Admission Dt','Date of First Admission'],
+  'admnStartDate': ['Admission Date','Date of Admission','Date of Admission in School','Admission Date in School','DOA','Admission Dt','Date of First Admission'],
   'rollNumber': ['Roll No','Class Roll No'],
   'sectionDesc': ['Section','Class Section','Section Name'],
   'studentCodeNat': ['PEN','PEN No','PEN Number','Student PEN','National Student Code'],
@@ -85,6 +85,13 @@ String _compareValue(String key, String text) {
   if (key == 'admnStartDate' || key.toLowerCase().endsWith('date')) {
     return normalizeDob(value);
   }
+  if (key == 'admnNumber' || key == 'rollNumber') {
+    return value.replaceFirst(RegExp(r'\.0+$'), '').replaceAll(RegExp(r'\s+'), '');
+  }
+  if (key == 'bloodGroupDesc' && value.startsWith('UNDER INVESTIGATION')) return '';
+  if (key == 'motherTongueDesc' || key == 'moiDesc') {
+    return norm(portalLabel(value).split(' - ').last);
+  }
   if (key == 'classPY') return classCanon(value);
   if (key == 'secondaryMobile') return digits(value);
   if (key == 'isRteAvailable' || key == 'isRepeater' ||
@@ -112,6 +119,11 @@ Iterable<SharedField> sharedFields(PspStudent p, UdiseStudent u) sync* {
       candidates.putIfAbsent(alias, () => MapEntry(key,clean(value)));
     }
   }
+  // Prefer the enrollment details over placeholders in a list response.
+  final enrollment = u.raw['enrollment'];
+  if (enrollment is Map) {
+    index({'admnNumber': enrollment['admnNumber'], 'admnStartDate': enrollment['admnStartDate']});
+  }
   index(u.raw);
   for (final section in ['general','enrollment','facility']) {
     final nested = u.raw[section];
@@ -130,7 +142,10 @@ Iterable<SharedField> sharedFields(PspStudent p, UdiseStudent u) sync* {
     final b = _compareValue(key,other.value);
     if (a.isEmpty || b.isEmpty || !seen.add(key)) continue;
     final label = _aliases[key]?.first ?? entry.key.trim();
-    yield SharedField(label,entry.key,other.key,clean(entry.value),other.value,a!=b);
+    final formatted = key == 'admnStartDate' || key == 'isRteAvailable' ||
+        key == 'isRepeater' || key.toLowerCase().endsWith('yn');
+    yield SharedField(label,entry.key,other.key,
+        formatted ? a : clean(entry.value),formatted ? b : other.value,a!=b);
   }
 }
 
