@@ -8,6 +8,7 @@ import '../data/repositories/comparison_repository.dart';
 import '../data/repositories/school_repository.dart';
 import '../matching/matching_engine.dart';
 import '../matching/models.dart';
+import '../matching/review.dart';
 import '../matching/shared_fields.dart';
 
 enum ComparisonStatus { initial, loading, ready, failure }
@@ -111,7 +112,7 @@ class ComparisonState extends Equatable {
     if (udiseHasAadhaar && verificationStatus == '2') {
       statuses.add('FAILED');
     }
-    if (digitsMismatch) {
+    if (digitsMismatch && !row.ignored.contains('AADHAAR_MISMATCH')) {
       statuses.add('MISMATCH');
     }
     if (statuses.isEmpty) statuses.add('NOT_FOUND');
@@ -144,7 +145,7 @@ class ComparisonState extends Equatable {
       if (sourceFilter == 'PSP_ONLY' && row.type != MatchType.notInUdise) return false;
       if (sourceFilter == 'UDISE_ONLY' && row.type != MatchType.notInPsp) return false;
       // Stage 2: MATCHED/MISMATCH is a mutually-exclusive status filter.
-      if (statusFilters.contains('MATCHED') && row.type != MatchType.matched) {
+      if (statusFilters.contains('MATCHED') && (row.type != MatchType.matched || hasReportMismatch(row))) {
         return false;
       }
       // Supplementary checks are visible without reclassifying the identity.
@@ -181,7 +182,7 @@ class ComparisonState extends Equatable {
         if (filter == 'RTE' && !_isRte(row)) {
           return false;
         }
-        if (filter == 'MATCHED' && row.type != MatchType.matched) {
+        if (filter == 'MATCHED' && (row.type != MatchType.matched || hasReportMismatch(row))) {
           return false;
         }
         if (filter == 'MISMATCH' &&
@@ -222,8 +223,8 @@ class ComparisonState extends Equatable {
       }
       if (row.psp != null) {
         psp++;
-        if (row.type == MatchType.matched) matched++;
-        if (row.type == MatchType.mismatch) mismatch++;
+        if (row.type == MatchType.matched && !hasReportMismatch(row)) matched++;
+        if (hasReportMismatch(row)) mismatch++;
       }
       if (_isRte(row)) rte++;
       if (immutableRemarks.containsKey(_remarkKey(row))) remarked++;
@@ -433,6 +434,14 @@ final class ComparisonRemarkDeleted extends ComparisonEvent {
   @override List<Object?> get props => [row];
 }
 
+final class _ReviewSaved extends ComparisonEvent {
+  final ComparisonRow row;
+  final Set<String> ignored;
+  final Completer<void> done;
+  const _ReviewSaved(this.row,this.ignored,this.done);
+  @override List<Object?> get props => [row,ignored];
+}
+
 class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
   final ComparisonRepository _repository;
   final SchoolRepository _schoolRepository;
@@ -441,6 +450,21 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
   ComparisonBloc({required ComparisonRepository repository, required SchoolRepository schoolRepository})
       : _repository = repository, _schoolRepository = schoolRepository, super(const ComparisonState()) {
     on<ComparisonLoadRequested>(_onLoad);
+    on<_ReviewSaved>((event,emit) async {
+      try {
+        if (!state.rows.contains(event.row)) throw StateError('Report has changed');
+        await _repository.saveIgnored(reviewKey(event.row),event.ignored);
+        if (!emit.isDone) {
+          emit(_derive(rows:[
+            for (final row in state.rows)
+              if (row == event.row) reviewedRow(row,event.ignored) else row,
+          ]));
+        }
+        event.done.complete();
+      } catch (e,st) {
+        event.done.completeError(e,st);
+      }
+    });
     on<ComparisonFilterChanged>(_onFilter);
     on<ComparisonDiffFilterToggled>(_onDiffFilter);
     on<ComparisonClassFilterChanged>(_onClassFilter);
@@ -459,6 +483,12 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
     on<ComparisonSourceRowsRequested>(_onSourceRows);
     on<ComparisonRemarkSaved>(_onRemarkSaved);
     on<ComparisonRemarkDeleted>(_onRemarkDeleted);
+  }
+
+  Future<void> saveReview(ComparisonRow row,Set<String> ignored) {
+    final done = Completer<void>();
+    add(_ReviewSaved(row,ignored,done));
+    return done.future;
   }
 
   Future<void> _onLoad(ComparisonLoadRequested event, Emitter<ComparisonState> emit) async {
@@ -488,8 +518,13 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
         final u = row['udise_pen']?.toString().trim().toUpperCase() ?? '';
         if (p.isNotEmpty || u.isNotEmpty) remarks['$p|$u'] = Map<String, dynamic>.unmodifiable(Map<String, dynamic>.from(row));
       }
+      final ignored = await _repository.ignoredFields();
+      if (generation != _loadGeneration || emit.isDone) {
+        event.completer?.complete();
+        return;
+      }
       final readyState = ComparisonState.derive(
-        rows: rows,
+        rows: [for (final row in rows) reviewedRow(row,ignored[reviewKey(row)] ?? const <String>{})],
         filter: state.filter,
         classFilter: state.classFilter,
         sourceFilter: state.sourceFilter,
@@ -511,6 +546,7 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
   }
 
   ComparisonState _derive({
+    List<ComparisonRow>? rows,
     String? filter,
     String? classFilter,
     String? sourceFilter,
@@ -524,7 +560,7 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
     bool clearError = false,
   }) {
     return ComparisonState.derive(
-      rows: state.rows,
+      rows: rows ?? state.rows,
       filter: filter ?? state.filter,
       classFilter: classFilter ?? state.classFilter,
       sourceFilter: sourceFilter ?? state.sourceFilter,
@@ -786,7 +822,7 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
         final cls = row.psp?.classCanonValue ?? '';
         if (cls != state.classFilter) { continue; }
       }
-      if (state.statusFilters.contains('MATCHED') && row.type != MatchType.matched) { continue; }
+      if (state.statusFilters.contains('MATCHED') && (row.type != MatchType.matched || hasReportMismatch(row))) { continue; }
       if (state.statusFilters.contains('MISMATCH') && !hasReportMismatch(row)) { continue; }
       if (state.statusFilters.contains('RTE') && !ComparisonState._isRte(row)) { continue; }
       if (state.diffFilters.isNotEmpty &&

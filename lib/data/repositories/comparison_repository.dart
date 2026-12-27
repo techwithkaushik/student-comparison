@@ -12,6 +12,11 @@ class ComparisonRepository {
   Future<List<Map<String, dynamic>>> loadUdiseRows() =>
       _database.loadUdiseRows();
 
+  Future<Map<String,Set<String>>> ignoredFields() => _database.ignoredFields();
+
+  Future<void> saveIgnored(String pair,Set<String> reasons) =>
+      _database.saveIgnored(pair,reasons);
+
   Future<void> replacePspRows(List<Map<String, dynamic>> rows) =>
       _database.replacePspRows(rows);
 

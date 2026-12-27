@@ -210,6 +210,9 @@ class ComparisonRow {
   final UdiseStudent? udise;
   final MatchType type;
   final List<String> diffs;
+  final Set<String> ignored;
+  Set<String> get issues => {...diffs, ...ignored}.where((d) =>
+      d.endsWith('_MISMATCH') || d.endsWith('_MISSING')).toSet();
   final int score;
   final int matchTier;
 
@@ -218,6 +221,7 @@ class ComparisonRow {
     required this.udise,
     required this.type,
     required this.diffs,
+    this.ignored = const {},
     required this.score,
     required this.matchTier,
   });

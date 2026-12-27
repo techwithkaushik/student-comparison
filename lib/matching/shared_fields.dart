@@ -20,10 +20,11 @@ String fieldKey(String value) => value.toLowerCase().replaceAll(
     RegExp('[^a-z0-9]'), '');
 
 bool isSharedReason(String value) =>
-    value.startsWith('FIELD_') && value.endsWith('_MISMATCH');
+    value.startsWith('FIELD_') && (value.endsWith('_MISMATCH') || value.endsWith('_MISSING'));
 
 bool hasReportMismatch(ComparisonRow row) =>
     row.type == MatchType.mismatch ||
+    row.diffs.contains('MOBILE_MISMATCH') ||
     row.diffs.contains('AADHAAR_MISMATCH') ||
     row.diffs.any(isSharedReason);
 
@@ -89,7 +90,8 @@ String _compareValue(String key, String text) {
     return value.replaceFirst(RegExp(r'\.0+$'), '').replaceAll(RegExp(r'\s+'), '');
   }
   if (key == 'bloodGroupDesc' && value.startsWith('UNDER INVESTIGATION')) return '';
-  if (key == 'motherTongueDesc' || key == 'moiDesc') {
+  if (key == 'motherTongueDesc') return norm(portalLabel(value));
+  if (key == 'moiDesc') {
     return norm(portalLabel(value).split(' - ').last);
   }
   if (key == 'classPY') return classCanon(value);
@@ -145,13 +147,71 @@ Iterable<SharedField> sharedFields(PspStudent p, UdiseStudent u) sync* {
     final formatted = key == 'admnStartDate' || key == 'isRteAvailable' ||
         key == 'isRepeater' || key.toLowerCase().endsWith('yn');
     yield SharedField(label,entry.key,other.key,
-        formatted ? a : clean(entry.value),formatted ? b : other.value,a!=b);
+        formatted ? a : clean(entry.value),formatted ? b : other.value,
+        key == 'motherTongueDesc' ? !languagePresent(a,b) : a!=b);
   }
 }
 
 String sharedLabel(String reason) {
+  if (reason.endsWith('_MISSING')) {
+    return '${sharedLabel(reason.replaceFirst('_MISSING','_MISMATCH'))} (missing)';
+  }
   for (final names in _aliases.values) {
     if ('FIELD_${fieldKey(names.first).toUpperCase()}_MISMATCH' == reason) return names.first;
   }
   return reason.substring(6,reason.length-9);
+}
+
+bool languagePresent(String psp, String udise) {
+  String words(String text) => norm(portalLabel(text))
+      .replaceAll(RegExp(r'[^\p{L}\p{M}]+', unicode:true), ' ')
+      .trim().replaceAll('हिन्दी','HINDI').replaceAll('हिंदी','HINDI');
+  final wanted = words(psp);
+  return wanted.isNotEmpty && ' ${words(udise)} '.contains(' $wanted ');
+}
+
+const headerKeys = ['admnNumber','isRteAvailable','admnStartDate'];
+
+String canonicalField(String key) => _canonical(key);
+
+class HeaderCheck {
+  final String key, psp, udise;
+  const HeaderCheck(this.key,this.psp,this.udise);
+  String get label => _aliases[key]!.first;
+  String get value => psp.isNotEmpty ? psp : (udise.isEmpty ? '—' : udise);
+  bool get missing => psp.isEmpty || udise.isEmpty;
+  String get reason => 'FIELD_${fieldKey(label).toUpperCase()}_${missing ? "MISSING" : "MISMATCH"}';
+  bool get problem => missing || psp != udise;
+}
+
+List<HeaderCheck> headerChecks(ComparisonRow row) {
+  final p = row.psp;
+  final u = row.udise;
+  final left = <String,String>{};
+  final right = <String,String>{};
+  void read(Map? raw, Map<String,String> target) {
+    if (raw == null) return;
+    for (final entry in raw.entries) {
+      final key = _canonical(entry.key.toString());
+      if (!headerKeys.contains(key)) continue;
+      final value = _compareValue(key,clean(entry.value));
+      if (value.isNotEmpty) target.putIfAbsent(key,()=>value);
+    }
+  }
+  read(p?.raw,left);
+  if (p != null) read({'SR No.':p.srNo},left);
+  final nested = u?.raw['enrollment'];
+  if (nested is Map) read(nested,right);
+  read(u?.raw,right);
+  return [for (final key in headerKeys) HeaderCheck(key,left[key] ?? '',right[key] ?? '')];
+}
+
+String udiseReligion(ComparisonRow row) {
+  final u = row.udise;
+  final desc = norm(u?.raw['minorityDesc']);
+  if (row.psp?.religionNormValue == 'HINDU' && portalLabel(desc) == 'NA' &&
+      (clean(u?.raw['minorityId']) == '7' || desc.startsWith('7'))) {
+    return 'HINDU';
+  }
+  return u?.religionNormValue ?? '';
 }

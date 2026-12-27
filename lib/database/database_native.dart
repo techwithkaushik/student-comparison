@@ -13,7 +13,7 @@ class AppDatabase {
   static final AppDatabase instance = AppDatabase._();
 
   static const _dbName = 'student_comparison.db';
-  static const _dbVersion = 6;
+  static const _dbVersion = 7;
   static const _publicFolder = '/storage/emulated/0/StudentComparison';
 
   Database? _db;
@@ -25,11 +25,15 @@ class AppDatabase {
     _db = await openDatabase(
       await _persistentDatabasePath(),
       version: _dbVersion,
-      onCreate: (db, version) async => _createSchema(db),
+      onCreate: (db, version) async {
+        await _createSchema(db);
+        await _createIgnores(db);
+      },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 3) await _upgradeToV3(db);
         if (oldVersion < 4) await _upgradeToV4(db);
         if (oldVersion < 5) await _upgradeToV5(db);
+        if (oldVersion < 7) await _createIgnores(db);
         if (oldVersion < 6) {
           await db.execute('ALTER TABLE school_profiles ADD COLUMN udise_profile TEXT');
         }
@@ -49,6 +53,34 @@ class AppDatabase {
   /// startup still succeeds and the database remains usable.
   Future<String> _persistentDatabasePath() async {
     return p.join(await getDatabasesPath(), _dbName);
+  }
+
+  static Future<void> _createIgnores(Database db) => db.execute('''
+    CREATE TABLE IF NOT EXISTS ignored_fields (
+      profile TEXT NOT NULL, pair TEXT NOT NULL, reason TEXT NOT NULL,
+      PRIMARY KEY (profile,pair,reason)
+    )
+  ''');
+
+  Future<Map<String,Set<String>>> ignoredFields() async {
+    final profile = await _requireActiveProfile();
+    final rows = await (await database).query('ignored_fields',
+        where: 'profile = ?', whereArgs: [profile['id']]);
+    final result = <String,Set<String>>{};
+    for (final row in rows) {
+      result.putIfAbsent(_text(row['pair']), () => <String>{}).add(_text(row['reason']));
+    }
+    return result;
+  }
+
+  Future<void> saveIgnored(String pair, Set<String> reasons) async {
+    final id = (await _requireActiveProfile())['id'];
+    await (await database).transaction((txn) async {
+      await txn.delete('ignored_fields', where:'profile = ? AND pair = ?',whereArgs:[id,pair]);
+      for (final reason in reasons) {
+        await txn.insert('ignored_fields',{'profile':id,'pair':pair,'reason':reason});
+      }
+    });
   }
 
   static Future<void> _createSchema(Database db) async {
@@ -632,6 +664,7 @@ class AppDatabase {
     final report = await pspReportFile(profileId);
     if (await report.exists()) await report.delete();
     await db.transaction((txn) async {
+      await txn.delete('ignored_fields',where:'profile = ?',whereArgs:[profileId]);
       await txn.delete(
         'student_remarks',
         where: 'school_psp_id = ? AND school_udise_code = ?',
@@ -704,6 +737,7 @@ class AppDatabase {
     final schoolPspId = _text(profile['pspCode']);
 
     await db.transaction((txn) async {
+      await txn.delete('ignored_fields',where:'profile = ?',whereArgs:[schoolProfileId]);
       // Remove all rows belonging to this school, including legacy rows
       // that were stored with a missing/stale school_profile_id but still
       // carry this school's PSP code. Otherwise removed students survive an
@@ -792,6 +826,7 @@ class AppDatabase {
     final schoolUdiseCode = _text(profile['udiseCode']);
 
     await db.transaction((txn) async {
+      await txn.delete('ignored_fields',where:'profile = ?',whereArgs:[schoolProfileId]);
       if (schoolDetails != null) {
         if (_text(schoolDetails['udiseSchCode']) != schoolUdiseCode ||
             schoolDetails['yearId'] != 13 || rows.isEmpty) {

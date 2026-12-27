@@ -176,13 +176,6 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
   String _key(String value) => value.trim().toUpperCase();
   String _remarkKeyFor(ComparisonRow row) => '${_key(row.psp?.nicId ?? '')}|${_key(row.udise?.studentCodeNat ?? '')}';
   Map<String, dynamic>? _remarkFor(ComparisonRow row) => _bloc.state.remarks[_remarkKeyFor(row)];
-  String _pspRte(ComparisonRow row) {
-    final value = row.psp?.raw['Getting Free Education']?.toString().trim() ?? '';
-    final normalized = value.toLowerCase();
-    return normalized == 'yes' || normalized == 'y' || normalized == 'true' || normalized == '1' ? 'RTE' : 'NON-RTE';
-  }
-
-
   /// Creates an in-memory PSP edit draft. This deliberately does not call the
   /// repository or write to SQLite; only the later portal submission workflow
   /// may send these values to PSP.
@@ -494,7 +487,7 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
                             hasRemark: _hasRemark(row),
                             statusText: _statusText(row),
                             statusColor: _statusColor(context, row),
-                            rteText: _pspRte(row),
+                            saveReview: (hidden) => _bloc.saveReview(row,hidden),
                             remark: _remarkFor(row)?['remark']?.toString() ?? '',
                             onRemarkTap: () => _editRemark(row),
                             onPspEdit: !studentEditingEnabled || row.psp == null ? null : () => _editPspDraft(row.psp!),

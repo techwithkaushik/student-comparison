@@ -494,6 +494,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
 
   int _classSortOrder(String rawName) {
+    final grade = classNum(rawName);
+    if (grade != null && grade >= 1 && grade <= 12) return grade;
     final name = rawName.trim().toLowerCase();
     const wordRanks = <String, int>{
       'pre-primary': 0, 'nursery': 0, 'lkg': 0, 'ukg': 0, 'kindergarten': 0,

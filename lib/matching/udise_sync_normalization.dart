@@ -28,6 +28,9 @@ Map<String, dynamic> normalizeSyncedUdise(Map<String, dynamic> input) {
     row['minorityDesc'] = religion;
   } else if (row.containsKey('minorityDesc')) {
     // An explicit NA must not become a religion through the numeric fallback.
+    if (RegExp(r'^7\s*[-–:]\s*NA$', caseSensitive:false).hasMatch(clean(row['minorityDesc']))) {
+      row['minorityId'] = 7;
+    }
     row['minorityDesc'] = 'NA';
   }
   return row;

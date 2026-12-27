@@ -1,4 +1,5 @@
 import '../../../matching/display_fields.dart';
+import 'field_text.dart';
 
 import 'package:flutter/material.dart';
 
@@ -49,16 +50,24 @@ class ComparisonDetailsDialog extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final isPsp = side == 'PSP';
     final accent = isPsp ? scheme.primary : Colors.green.shade700;
-    final raw = visibleFields((isPsp ? row.psp?.raw : row.udise?.raw) ?? const {});
-    final keys = raw.keys.toList();
+    final source = (isPsp ? row.psp?.raw : row.udise?.raw) ?? const <String,dynamic>{};
+    final raw = visibleFields(source);
+    if (!isPsp && udiseReligion(row) == 'HINDU' && row.udise?.religionNormValue.isEmpty == true) {
+      raw['minorityDesc'] = 'HINDU (PSP · UDISE 7-NA)';
+    }
     final extra = <String>{};
     if (row.psp != null && row.udise != null) {
-      for (final field in sharedFields(row.psp!,row.udise!)) {
-        if (!field.mismatch) continue;
-        final key = isPsp ? field.pspKey : field.udiseKey;
+      for (final f in sharedFields(row.psp!,row.udise!)) {
+        if (row.diffs.contains(f.reason)) extra.add(isPsp ? f.pspKey : f.udiseKey);
+      }
+      for (final check in headerChecks(row)) {
+        if (!row.diffs.contains(check.reason)) continue;
+        final key = raw.keys.where((k)=>canonicalField(k)==check.key).firstOrNull ?? check.key;
+        raw.putIfAbsent(key,()=> 'Missing');
         extra.add(key);
       }
     }
+    final groups = detailGroups(raw,source);
     final name = isPsp ? row.psp?.studentName : row.udise?.studentName;
 
     return Dialog(
@@ -83,17 +92,21 @@ class ComparisonDetailsDialog extends StatelessWidget {
                 IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded)),
               ]),
             ),
-            Padding(padding: const EdgeInsets.fromLTRB(10, 0, 10, 5), child: Align(alignment: Alignment.centerLeft, child: Text('All $side source fields', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: accent)))),
-            Expanded(
-              child: SelectionArea(
-                // Keep one selection registrar for all source fields in the
-                // dialog instead of making every field independently selectable.
-                child: GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 7, mainAxisSpacing: 7, childAspectRatio: 3.8),
-                itemCount: keys.length,
-                itemBuilder: (_, i) {
-                  final key = keys[i];
+            Expanded(child:SelectionArea(child:CustomScrollView(slivers:[
+              for (final group in groups.entries) ...[
+                SliverToBoxAdapter(child:Padding(
+                  padding:const EdgeInsets.fromLTRB(12,12,12,6),
+                  child:Text('${group.key}  ·  ${group.value.length}',
+                    style:TextStyle(fontSize:12,fontWeight:FontWeight.bold,color:accent)))),
+                SliverPadding(padding:const EdgeInsets.symmetric(horizontal:10),
+                  sliver:SliverGrid.builder(
+                    gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: MediaQuery.sizeOf(context).width < 300 ? 1 : 2,
+                      mainAxisSpacing:7,crossAxisSpacing:7,
+                      mainAxisExtent:28+MediaQuery.textScalerOf(context).scale(34)),
+                    itemCount:group.value.length,
+                    itemBuilder:(_,i) {
+                      final key=group.value[i];
                   final mismatch = extra.contains(key) || _isMismatchField(key);
                   final fieldColor = mismatch ? scheme.error : scheme.onSurfaceVariant;
                   final valueColor = mismatch ? scheme.error : scheme.onSurface;
@@ -139,10 +152,9 @@ class ComparisonDetailsDialog extends StatelessWidget {
                         const SizedBox(height: 3),
                         Expanded(
                           child: SingleChildScrollView(
-                            child: Text(
+                            child: FieldText(displayLabel(key),
                               raw[key]!,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+
                               style: TextStyle(
                                 fontSize: 9,
                                 fontWeight: FontWeight.w600,
@@ -155,11 +167,11 @@ class ComparisonDetailsDialog extends StatelessWidget {
                       ],
                     ),
                   );
-                    },
-                  ),
-                ),
-              ),
-            ],
+                })),
+              ],
+              const SliverToBoxAdapter(child:SizedBox(height:14)),
+            ]))),
+          ],
         ),
       ),
     );

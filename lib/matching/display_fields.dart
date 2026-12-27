@@ -85,3 +85,24 @@ Map<String,String> visibleFields(Map<String,dynamic> raw) {
   }
   return values;
 }
+
+Map<String,List<String>> detailGroups(Map<String,String> values,Map<String,dynamic> raw) {
+  final groups = <String,List<String>>{'General':[], 'Enrollment':[], 'Facility':[]};
+  for (final key in values.keys) {
+    final alias = canonicalField(key);
+    bool nested(String section) => raw[section] is Map && (raw[section] as Map).containsKey(key);
+    final facility = nested('facility') || const {
+      'heightInCm','weightInKg','scholarshipAmount','distanceFrmSchool','facilityyn',
+      'digitalcapableyn','parenteducation','facprovided','centralscholarshipyn',
+      'statescholarshipyn','otherscholarshipyn','giftedchildrenyn','nccyn','nssyn','scoutsyn',
+    }.contains(alias);
+    final enrollment = nested('enrollment') || headerKeys.contains(alias) || const {
+      'studyinginclass','classdesc','classid','sectionDesc','rollNumber','schoolUdiseCode',
+      'moiDesc','moiId','rteAmount','classPY','attendancePy','examMarksPy','examResultPy',
+      'isRepeater','academicstream','academiccourse','statusdesc','schoolname',
+    }.contains(alias);
+    groups[facility ? 'Facility' : enrollment ? 'Enrollment' : 'General']!.add(key);
+  }
+  groups.removeWhere((_,keys)=>keys.isEmpty);
+  return groups;
+}
