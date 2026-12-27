@@ -63,8 +63,9 @@ const _source = r'''
     if (!school || stopped || running) return;
     const match = location.hash.match(/^#\/school\/([^/?]+)\/(schoolDashboard\/cy|listAllStudentCy)\/?(?:\?|$)/);
     if (!match) return;
+    if (match[1] !== school) return stop('School route mismatch');
     const target = '#/school/' + match[1] + '/listAllStudentCy';
-    if (route && route !== target) return stop('School changed');
+    if (route && route.replace(/\/$/, '') !== target) return stop('School changed');
     const total = summary.get(school);
     if (!total) { state = 'Waiting for section totals'; return; }
     if (match[2] !== 'listAllStudentCy') {
@@ -95,7 +96,8 @@ const _source = r'''
     sync().catch(() => { if (!stopped) stop('Sync interrupted · reload to retry'); });
   }
   async function sync() {
-    const base = new URL(location.pathname.replace(/\/?$/, '/') + 'api/', location.origin);
+    // SDMS serves the APIs from /p2 even when the SPA uses a different base.
+    const base = new URL('/p2/api/', location.origin);
     for (const row of roster) {
       for (const [name, path, required] of sections) {
         if (!current()) return stop('List closed');

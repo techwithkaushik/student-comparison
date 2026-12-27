@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const source = fs.readFileSync('lib/services/udise_roster.dart', 'utf8')
   .split("r'''")[1].split("'''")[0].replace('__EXPECTED__','"00000000001"');
 async function scenario(mode) {
-  const location = new URL('https://sdms.udiseplus.gov.in/example/#/school/demo/schoolDashboard/cy');
+  const location = new URL('https://sdms.udiseplus.gov.in/example/#/school/1/schoolDashboard/cy');
+  if (mode === 'otherSchool') location.hash = '#/school/2/schoolDashboard/cy';
   const requests = [];
   class X extends EventTarget {
     send(data) {
@@ -16,7 +17,9 @@ async function scenario(mode) {
     }
   }
   const page = new EventTarget();
-  page.fetch = async url => {
+  page.fetch = async (url, options) => {
+    assert.equal(options.method, 'GET');
+    assert.equal(options.redirect, 'error');
     requests.push(url);
     const studentId = Number(url.split('/').pop());
     const row = {schoolId:1, studentId, yearId:13, studentName:'Test',
@@ -37,7 +40,12 @@ async function scenario(mode) {
   await new Promise(resolve=>setImmediate(resolve));
   const result=JSON.parse(page.udiseRosterState());
   assert.equal(result.ready, mode==='ok');
-  assert.equal(requests.length,mode==='ok'?6:mode==='old'?0:1);
-  if(result.ready) assert.equal(JSON.parse(page.takeUdiseRoster(0)).length,2);
+  assert.equal(requests.length,mode==='ok'?6:['old','otherSchool'].includes(mode)?0:1);
+  if (result.ready) {
+    assert.equal(JSON.parse(page.takeUdiseRoster(0)).length,2);
+    assert.deepEqual(requests,[2,3].flatMap(id=>[
+      'cy/students/', 'v2/students/enrolment/', 'v2/students/facility/'
+    ].map(path=>'https://sdms.udiseplus.gov.in/p2/api/'+path+id)));
+  }
 }
-(async()=>{for(const mode of ['ok','wrong','expired','old']) await scenario(mode);})();
+(async()=>{for(const mode of ['ok','wrong','expired','old','otherSchool']) await scenario(mode);})();
