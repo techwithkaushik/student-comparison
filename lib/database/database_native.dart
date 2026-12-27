@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../services/portal_reports.dart';
+
 class AppDatabase {
   AppDatabase._();
 
@@ -620,6 +622,8 @@ class AppDatabase {
 
     final psp = _text(rows.first['psp_code']);
     final udise = _text(rows.first['udise_code']);
+    final report = await pspReportFile(profileId);
+    if (await report.exists()) await report.delete();
     await db.transaction((txn) async {
       await txn.delete(
         'student_remarks',
@@ -663,9 +667,32 @@ class AppDatabase {
     return profile;
   }
 
-  Future<void> replacePspRows(List<Map<String, dynamic>> rows) async {
+  Future<void> replacePspRows(List<Map<String, dynamic>> rows, {String? profileId}) async {
+    // Validate before opening the destructive replace transaction. This guard
+    // also protects direct JSON-import callers that bypass PspSyncService.
+    if (rows.isEmpty) {
+      throw ArgumentError('PSP import contains no student rows; existing data was not changed.');
+    }
+
+    final seenNicIds = <String>{};
+    for (var index = 0; index < rows.length; index++) {
+      final nic = _text(rows[index]['Student NIC ID']);
+      if (nic.isEmpty) {
+        throw ArgumentError(
+          'PSP row ${index + 1} has no Student NIC ID; existing data was not changed.',
+        );
+      }
+      if (!seenNicIds.add(nic)) {
+        throw ArgumentError(
+          'PSP import contains duplicate Student NIC ID "$nic"; existing data was not changed.',
+        );
+      }
+    }
+
     final db = await database;
-    final profile = await _requireActiveProfile();
+    final profile = profileId == null
+        ? await _requireActiveProfile()
+        : (await getSchoolProfiles()).firstWhere((p) => p['id'].toString() == profileId);
     final schoolProfileId = _text(profile['id']);
     final schoolPspId = _text(profile['pspCode']);
 
@@ -683,7 +710,6 @@ class AppDatabase {
       final batch = txn.batch();
       for (final row in rows) {
         final nic = _text(row['Student NIC ID']);
-        if (nic.isEmpty) continue;
         final stored = Map<String, dynamic>.from(row);
         stored['schoolPspId'] = schoolPspId;
 
@@ -713,9 +739,74 @@ class AppDatabase {
     });
   }
 
-  Future<void> replaceUdiseRows(List<Map<String, dynamic>> rows) async {
+  Map<String, dynamic> _udiseValues(Map<String, dynamic> row,
+      String schoolProfileId, String schoolUdiseCode) {
+    final studentId = _text(row['studentId']);
+    final pen = _text(row['studentCodeNat']);
+    final penKey = pen.isEmpty ? '__NO_PEN__:$studentId' : pen;
+    final socialDesc = _text(row['socialCategoryDesc']);
+    final minorityDesc = _text(row['minorityDesc']);
+
+    final stored = Map<String, dynamic>.from(row);
+    stored['schoolUdiseCode'] = schoolUdiseCode;
+
+    return {
+      'school_profile_id': schoolProfileId,
+      'school_udise_code': schoolUdiseCode,
+      'student_id': studentId,
+      'pen': penKey,
+      'uuid_last4': _udiseAadhaarLast4(row['uuid']),
+      'uuid_status': _text(row['uuidStatus']),
+      'name_as_uuid': _text(row['nameAsUuid']),
+      'student_name': _text(row['studentName']),
+      'father_name': _text(row['fatherName']),
+      'mother_name': _text(row['motherName']),
+      'dob': _text(row['dob']),
+      'gender': _text(row['gender']),
+      'class_id': _text(row['classId']),
+      'class_desc': _text(row['classDesc']),
+      'mobile': _text(row['primaryMobile']),
+      'social_category': socialDesc.isNotEmpty
+          ? socialDesc
+          : _text(row['socCatId']),
+      'religion': minorityDesc.isNotEmpty
+          ? minorityDesc
+          : _text(row['minorityId']),
+      'raw_json': jsonEncode(stored),
+    };
+  }
+
+  Future<void> syncUdiseProfile(String profileId, String code,
+      Map<String, dynamic> student) async {
     final db = await database;
-    final profile = await _requireActiveProfile();
+    await db.transaction((txn) async {
+      final schools = await txn.query('school_profiles',
+          where: 'id = ? AND udise_code = ?', whereArgs: [profileId, code]);
+      if (schools.length != 1) throw StateError('School changed');
+      final rows = await txn.query('udise_students',
+          where: 'school_udise_code = ? AND student_id = ?',
+          whereArgs: [code, _text(student['studentId'])]);
+      if (rows.length > 1) throw StateError('Ambiguous student');
+      final merged = <String, dynamic>{
+        if (rows.isNotEmpty) ...jsonDecode(rows.single['raw_json'] as String) as Map<String, dynamic>,
+        ...student,
+      };
+      final values = _udiseValues(merged, profileId, code);
+      // Abort on PEN conflicts instead of replacing a different student.
+      if (rows.isEmpty) {
+        await txn.insert('udise_students', values);
+      } else {
+        await txn.update('udise_students', values,
+            where: 'id = ?', whereArgs: [rows.single['id']]);
+      }
+    });
+  }
+
+  Future<void> replaceUdiseRows(List<Map<String, dynamic>> rows, {String? profileId}) async {
+    final db = await database;
+    final profile = profileId == null
+        ? await _requireActiveProfile()
+        : (await getSchoolProfiles()).firstWhere((p) => p['id'].toString() == profileId);
     final schoolProfileId = _text(profile['id']);
     final schoolUdiseCode = _text(profile['udiseCode']);
 
@@ -732,40 +823,9 @@ class AppDatabase {
       for (final row in rows) {
         final studentId = _text(row['studentId']);
         if (studentId.isEmpty) continue;
-        final pen = _text(row['studentCodeNat']);
-        final penKey = pen.isEmpty ? '__NO_PEN__:$studentId' : pen;
-        final socialDesc = _text(row['socialCategoryDesc']);
-        final minorityDesc = _text(row['minorityDesc']);
-
-        final stored = Map<String, dynamic>.from(row);
-        stored['schoolUdiseCode'] = schoolUdiseCode;
-
         batch.insert(
           'udise_students',
-          {
-            'school_profile_id': schoolProfileId,
-            'school_udise_code': schoolUdiseCode,
-            'student_id': studentId,
-            'pen': penKey,
-            'uuid_last4': _udiseAadhaarLast4(row['uuid']),
-            'uuid_status': _text(row['uuidStatus']),
-            'name_as_uuid': _text(row['nameAsUuid']),
-            'student_name': _text(row['studentName']),
-            'father_name': _text(row['fatherName']),
-            'mother_name': _text(row['motherName']),
-            'dob': _text(row['dob']),
-            'gender': _text(row['gender']),
-            'class_id': _text(row['classId']),
-            'class_desc': _text(row['classDesc']),
-            'mobile': _text(row['primaryMobile']),
-            'social_category': socialDesc.isNotEmpty
-                ? socialDesc
-                : _text(row['socCatId']),
-            'religion': minorityDesc.isNotEmpty
-                ? minorityDesc
-                : _text(row['minorityId']),
-            'raw_json': jsonEncode(stored),
-          },
+          _udiseValues(row, schoolProfileId, schoolUdiseCode),
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
       }

@@ -12,7 +12,7 @@ plugins {
 
 android { 
 
-    namespace = "org.techwithkaushik.studentComparison" 
+    namespace = "org.techwithkaushik.student_comparison" 
 
     compileSdk = flutter.compileSdkVersion 
 
@@ -36,7 +36,7 @@ android {
 
         // TODO: Specify your own unique Application ID ([https://developer.android.com/studio/build/application-id.html](https://developer.android.com/studio/build/application-id.html)). 
 
-        applicationId = "org.techwithkaushik.studentComparison" 
+        applicationId = "org.techwithkaushik.student_comparison" 
 
         // You can update the following values to match your application needs. 
 
@@ -77,6 +77,13 @@ android {
         }
     }
         
+    // Build the PSP XLS-to-JSON JNI library as part of every Android variant.
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+        }
+    }
+
     buildTypes { 
         getByName("release") {
             // Only use release signing if env vars exist
@@ -90,6 +97,10 @@ android {
             // your other release options...
             isMinifyEnabled = true
             isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
 
         getByName("debug") {

@@ -1,3 +1,4 @@
+import 'school_portal.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -969,6 +970,13 @@ class _HomeScreenState extends State<HomeScreen> {
               _codeLine(Icons.badge_outlined, 'PSP Code', profile['pspCode']?.toString() ?? ''),
               const SizedBox(height: 8),
               _codeLine(Icons.confirmation_number_outlined, 'UDISE Code', profile['udiseCode']?.toString() ?? ''),
+              const SizedBox(height: 14),
+              PortalButtons(
+                onOpen: (portal) async {
+                  await portal.open(context, profile);
+                  if (mounted) _refreshDashboardStats();
+                },
+              ),
               const SizedBox(height: 14),
               _schoolDashboard(profile),
               const SizedBox(height: 14),

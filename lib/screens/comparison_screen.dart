@@ -1,3 +1,4 @@
+import 'school_portal.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -32,6 +33,7 @@ class ComparisonDashboardScreen extends StatefulWidget {
 class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
   ComparisonBloc get _bloc => context.read<ComparisonBloc>();
   final TextEditingController _searchController = TextEditingController();
+  final Map<String, Map<String, String>> _pspDrafts = <String, Map<String, String>>{};
   Timer? _searchDebounce;
 
   List<ComparisonRow> get _rows => _bloc.state.rows;
@@ -69,6 +71,13 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
     final out = rows.whereType<Map>().map((r) => Map<String, dynamic>.from(r)).toList();
     if (out.isEmpty) throw Exception('No valid $label student records found.');
     return out;
+  }
+
+  Future<void> _openPortal(SchoolPortal portal) async {
+    final profile = await _bloc.getActiveSchoolProfile();
+    if (!mounted || profile == null) return;
+    await portal.open(context, profile);
+    if (mounted) await _bloc.load();
   }
 
   Future<void> _importJson(bool pspImport) async {
@@ -142,6 +151,120 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
     final value = row.psp?.raw['Getting Free Education']?.toString().trim() ?? '';
     final normalized = value.toLowerCase();
     return normalized == 'yes' || normalized == 'y' || normalized == 'true' || normalized == '1' ? 'RTE' : 'NON-RTE';
+  }
+
+
+  /// Creates an in-memory PSP edit draft. This deliberately does not call the
+  /// repository or write to SQLite; only the later portal submission workflow
+  /// may send these values to PSP.
+  Future<void> _editPspDraft(PspStudent student) async {
+    const fields = <String, String>{
+      'Student Name': 'Student Name',
+      'Father Name': 'Father Name',
+      'Mother Name': 'Mother Name',
+      'DOB': 'DOB',
+      'Gender': 'Gender',
+      'Studying in Class': 'Studying in Class',
+      'Mobile Number': 'Mobile Number',
+      'Social Category': 'Social Category',
+      'Religion': 'Religion',
+    };
+    // Reopen an existing draft from its latest in-memory values. For a new
+    // draft, fall back to the original PSP row without touching SQLite.
+    final existingDraft = _pspDrafts[student.nicId];
+    final controllers = <String, TextEditingController>{
+      for (final entry in fields.entries)
+        entry.key: TextEditingController(
+          text: existingDraft?[entry.key] ??
+              student.raw[entry.key]?.toString() ??
+              _pspFieldValue(student, entry.key),
+        ),
+    };
+    try {
+      final draft = await showDialog<Map<String, String>>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Edit PSP Student Draft'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final entry in fields.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: TextField(
+                        controller: controllers[entry.key],
+                        textCapitalization: entry.key == 'Student Name' ||
+                                entry.key == 'Father Name' ||
+                                entry.key == 'Mother Name'
+                            ? TextCapitalization.words
+                            : TextCapitalization.none,
+                        decoration: InputDecoration(
+                          labelText: entry.value,
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  const Text(
+                    'Changes stay in this temporary draft. Local PSP data is not modified.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(
+                dialogContext,
+                <String, String>{
+                  for (final entry in controllers.entries)
+                    entry.key: entry.value.text.trim(),
+                },
+              ),
+              icon: const Icon(Icons.save_outlined, size: 17),
+              label: const Text('Prepare Draft'),
+            ),
+          ],
+        ),
+      );
+      if (draft == null || !mounted) return;
+      // Keep the prepared values in screen memory only. They are discarded when
+      // this screen is closed and never written to SQLite.
+      setState(() => _pspDrafts[student.nicId] = Map<String, String>.from(draft));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('PSP draft prepared in memory. SQLite data remains unchanged; portal submission is not enabled yet.'),
+          duration: Duration(seconds: 4),
+        ),
+      );
+    } finally {
+      for (final controller in controllers.values) {
+        controller.dispose();
+      }
+    }
+  }
+
+  String _pspFieldValue(PspStudent student, String key) {
+    switch (key) {
+      case 'Student Name': return student.studentName;
+      case 'Father Name': return student.fatherName;
+      case 'Mother Name': return student.motherName;
+      case 'DOB': return student.dob;
+      case 'Gender': return student.gender;
+      case 'Studying in Class': return student.studyingClass;
+      case 'Mobile Number': return student.mobile;
+      case 'Social Category': return student.socialCategory;
+      case 'Religion': return student.religion;
+      default: return '';
+    }
   }
 
   Future<void> _editRemark(ComparisonRow row) async {
@@ -254,6 +377,8 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
                   tooltip: 'Import / Export',
                   onSelected: (value) {
                     switch (value) {
+                      case 'psp': _openPortal(SchoolPortal.psp); break;
+                      case 'udise': _openPortal(SchoolPortal.udise); break;
                       case 'import_psp': _importJson(true); break;
                       case 'import_udise': _importJson(false); break;
                       case 'import_legacy_remarks': _importLegacyRemarks(); break;
@@ -264,6 +389,9 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
                     }
                   },
                   itemBuilder: (_) => [
+                    for (final portal in SchoolPortal.values)
+                      PopupMenuItem(value: portal.name, child: Text('${portal.label} Login')),
+                    const PopupMenuDivider(),
                     const PopupMenuItem(value: 'import_psp', child: Text('Import PSP JSON')),
                     const PopupMenuItem(value: 'import_udise', child: Text('Import UDISE JSON')),
                     if (!kIsWeb) const PopupMenuItem(value: 'import_legacy_remarks', child: Text('Import remarks from old database')),
@@ -342,6 +470,8 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
                             rteText: _pspRte(row),
                             remark: _remarkFor(row)?['remark']?.toString() ?? '',
                             onRemarkTap: () => _editRemark(row),
+                            onPspEdit: row.psp == null ? null : () => _editPspDraft(row.psp!),
+                            hasPspDraft: row.psp != null && _pspDrafts.containsKey(row.psp!.nicId),
                           );
                         },
                       ),

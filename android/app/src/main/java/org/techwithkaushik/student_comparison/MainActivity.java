@@ -31,6 +31,20 @@ import io.flutter.embedding.engine.FlutterEngine;
 import io.flutter.plugin.common.MethodChannel;
 
 public class MainActivity extends FlutterActivity {
+    private static final String PSP_PARSER_CHANNEL = "student_comparison/psp_parser";
+    private static boolean pspParserLoaded = false;
+
+    static {
+        try {
+            System.loadLibrary("psp_xls_parser");
+            pspParserLoaded = true;
+        } catch (UnsatisfiedLinkError error) {
+            // Keep the app usable when this optional native target is not built.
+            pspParserLoaded = false;
+        }
+    }
+
+    private native String parsePspXlsToJson(byte[] report);
     private static final String CHANNEL = "student_comparison/native_print";
     private static final String PREFS = "student_comparison_print";
     private static final String DEFAULT_SETTINGS =
@@ -39,6 +53,36 @@ public class MainActivity extends FlutterActivity {
     @Override
     public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
         super.configureFlutterEngine(flutterEngine);
+        new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(),
+                PSP_PARSER_CHANNEL).setMethodCallHandler((call, result) -> {
+            if (!"parsePspXlsToJson".equals(call.method)) {
+                result.notImplemented();
+                return;
+            }
+            if (!pspParserLoaded) {
+                result.error("PSP_PARSER_UNAVAILABLE",
+                        "Native PSP XLS parser is not packaged in this Android build.", null);
+                return;
+            }
+            Object argument = call.arguments;
+            if (!(argument instanceof byte[])) {
+                result.error("INVALID_REPORT", "Expected PSP report bytes.", null);
+                return;
+            }
+            try {
+                String json = parsePspXlsToJson((byte[]) argument);
+                if (json == null || json.trim().isEmpty()) {
+                    result.error("PSP_PARSE_FAILED", "Native parser returned no JSON.", null);
+                } else {
+                    result.success(json);
+                }
+            } catch (UnsatisfiedLinkError error) {
+                result.error("PSP_PARSER_LINK_ERROR", error.getMessage(), null);
+            } catch (Exception error) {
+                result.error("PSP_PARSE_FAILED", error.getMessage(), null);
+            }
+        });
+
         new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), CHANNEL)
                 .setMethodCallHandler((call, result) -> {
                     switch (call.method) {

@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - main
+      - feature/school-profile-dashboard
     paths:
       - "lib/**"
       - "test/**"
@@ -29,30 +30,31 @@ on:
 
 concurrency:
   group: flutter-android-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Queue newer pushes instead of cancelling an in-flight ARM32 release build.
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      # Flutter 3.38.5's generated Gradle 8.14 project is validated with JDK 17.
-      # Do not inherit the runner's default JDK 25.
+      - name: Test native PSP parser on host
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -o /tmp/psp-parser-host-test test/native_psp_xls_parser_host_test.cpp
+          /tmp/psp-parser-host-test
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.38.5"
           channel: stable
           cache: true
-
       - name: Configure Flutter JDK
         run: |
           set -e
@@ -66,18 +68,16 @@ jobs:
           test -f pubspec.yaml
           test -f lib/main.dart
           echo "Flutter project found"
-
       - name: Generate Android project
         run: |
           flutter create --platforms=android --org=org.techwithkaushik --project-name=student_comparison .
-
       - name: Remove generated widget test
         run: rm -f test/widget_test.dart
-
       - name: Configure Android manifest and Gradle
         run: |
           set -e
           cp files/build.gradle.kts android/app/build.gradle.kts
+          cp files/proguard-rules.pro android/app/proguard-rules.pro
           rm -f android/app/src/main/kotlin/org/techwithkaushik/student_comparison/MainActivity.kt
           mkdir -p android/app/src/main/java/org/techwithkaushik/student_comparison
           cp files/MainActivity.java android/app/src/main/java/org/techwithkaushik/student_comparison/MainActivity.java
@@ -91,36 +91,37 @@ jobs:
           )
           manifest.write_text(text)
           PY
-
+          # Fail early if the native PSP parser is not wired into the generated app.
+          test -f android/app/src/main/cpp/CMakeLists.txt
+          test -f android/app/src/main/cpp/psp_xls_to_json.cpp
+          grep -q 'externalNativeBuild' android/app/build.gradle.kts
+          grep -q 'proguard-rules.pro' android/app/build.gradle.kts
+          grep -q 'private native <methods>' android/app/proguard-rules.pro
+          grep -q 'parsePspXlsToJson' android/app/src/main/java/org/techwithkaushik/student_comparison/MainActivity.java
+          grep -q 'System.loadLibrary("psp_xls_parser")' android/app/src/main/java/org/techwithkaushik/student_comparison/MainActivity.java
       - name: Decode Keystore
         id: keystore
         uses: timheuer/base64-to-file@v2.0
         with:
           fileName: dev_keystore.jks
           encodedString: ${{ secrets.SIGNING_KEYSTORE }}
-
       - name: Flutter version
         run: flutter --version
-
       - name: Get dependencies
         run: flutter pub get
-
       - name: Analyze
         run: flutter analyze
-
       - name: Test
         run: flutter test
-
       - name: Build ARM32 signed APK
         run: |
           mkdir -p build/symbols
-          flutter build apk --release --target-platform android-arm --obfuscate --split-debug-info=build/symbols
+          flutter build apk --release --target-platform android-arm --obfuscate --split-debug-info=build/symbols --verbose
         env:
           SIGNING_KEY_STORE: ${{ steps.keystore.outputs.filePath }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-
       - name: Verify APK signature
         run: |
           set -e
@@ -129,7 +130,6 @@ jobs:
           ls -lh "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
-
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
