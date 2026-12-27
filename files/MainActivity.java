@@ -54,6 +54,37 @@ public class MainActivity extends FlutterActivity {
     public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
         super.configureFlutterEngine(flutterEngine);
         new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(),
+                "student_comparison/appearance").setMethodCallHandler((call, result) -> {
+            android.content.SharedPreferences prefs =
+                    getSharedPreferences("student_comparison_appearance", Context.MODE_PRIVATE);
+            switch (call.method) {
+                case "read":
+                    result.success(prefs.getString("options", "{}"));
+                    break;
+                case "write":
+                    if (!(call.arguments instanceof String)) {
+                        result.error("INVALID_OPTIONS", "Expected appearance settings", null);
+                        return;
+                    }
+                    prefs.edit().putString("options", (String) call.arguments).apply();
+                    result.success(null);
+                    break;
+                case "accent":
+                    if (android.os.Build.VERSION.SDK_INT >= 31) {
+                        try {
+                            result.success(getColor(android.R.color.system_accent1_600));
+                            return;
+                        } catch (android.content.res.Resources.NotFoundException ignored) {
+                            // Some vendor builds do not provide the system palette.
+                        }
+                    }
+                    result.success(null);
+                    break;
+                default:
+                    result.notImplemented();
+            }
+        });
+        new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(),
                 PSP_PARSER_CHANNEL).setMethodCallHandler((call, result) -> {
             if (!"parsePspXlsToJson".equals(call.method)) {
                 result.notImplemented();

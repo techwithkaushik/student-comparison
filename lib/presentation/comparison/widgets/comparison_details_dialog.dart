@@ -28,7 +28,7 @@ class ComparisonClickableHeader extends StatelessWidget {
             children: [
               Icon(Icons.open_in_new_rounded, size: 12, color: color),
               const SizedBox(width: 3),
-              Text(title, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: color)),
+              Flexible(fit: FlexFit.loose, child: FittedBox(fit: BoxFit.scaleDown, child: Text(title, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: color)))),
               const SizedBox(width: 3),
               Expanded(child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600, color: color))),
             ],
@@ -48,8 +48,9 @@ class ComparisonDetailsDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final colors = ComparisonColors(context);
     final isPsp = side == 'PSP';
-    final accent = isPsp ? ComparisonColors.psp : ComparisonColors.udise;
+    final accent = isPsp ? colors.psp : colors.udise;
     final source = (isPsp ? row.psp?.raw : row.udise?.raw) ?? const <String,dynamic>{};
     final raw = visibleFields(source);
     if (!isPsp && udiseReligion(row) == 'HINDU' && row.udise?.religionNormValue.isEmpty == true) {
@@ -102,7 +103,7 @@ class ComparisonDetailsDialog extends StatelessWidget {
                 SliverPadding(padding:const EdgeInsets.symmetric(horizontal:10),
                   sliver:SliverGrid.builder(
                     gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: MediaQuery.sizeOf(context).width < 300 ? 1 : 2,
+                      crossAxisCount: MediaQuery.sizeOf(context).width < 300 || MediaQuery.textScalerOf(context).scale(10) > 13 ? 1 : 2,
                       mainAxisSpacing:7,crossAxisSpacing:7,
                       mainAxisExtent:28+MediaQuery.textScalerOf(context).scale(34)),
                     itemCount:group.value.length,
@@ -110,13 +111,13 @@ class ComparisonDetailsDialog extends StatelessWidget {
                       final key=group.value[i];
                   final mismatch = extra.contains(key) || _isMismatchField(key);
                   final fieldColor = mismatch ? scheme.error : scheme.onSurfaceVariant;
-                  final valueColor = mismatch ? ComparisonColors.error : accent;
+                  final valueColor = mismatch ? colors.error : accent;
                   return Container(
                     padding: const EdgeInsets.fromLTRB(9, 7, 9, 6),
                     decoration: BoxDecoration(
                       color: mismatch
-                          ? ComparisonColors.rose
-                          : i.isOdd ? ComparisonColors.mint : Colors.white,
+                          ? colors.rose
+                          : i.isOdd ? colors.mint : colors.surface,
                       borderRadius: BorderRadius.circular(7),
                       border: Border.all(
                         color: mismatch

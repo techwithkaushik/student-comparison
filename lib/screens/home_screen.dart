@@ -8,6 +8,7 @@ import '../bloc/comparison_bloc.dart';
 import '../data/repositories/comparison_repository.dart';
 import '../data/repositories/school_repository.dart';
 import 'comparison_screen.dart';
+import 'appearance_screen.dart';
 
 /// Main landing page: one independent comparison workspace per school.
 class HomeScreen extends StatefulWidget {
@@ -331,20 +332,32 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          'School Profiles',
+          'School Profiles', maxLines: 1, overflow: TextOverflow.ellipsis,
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
           PopupMenuButton<String>(
-            tooltip: 'Database backup',
+            tooltip: 'School options',
             onSelected: (value) {
-              if (value == 'import_database') {
+              if (value == 'settings') {
+                openSettings(context);
+              } else if (value == 'import_database') {
                 _importDatabase();
               } else if (value == 'export_database') {
                 _exportDatabase();
               }
             },
             itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'settings',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.settings_outlined),
+                  title: Text('Settings'),
+                  subtitle: Text('Theme, colors and text size'),
+                ),
+              ),
+              PopupMenuDivider(),
               PopupMenuItem(
                 value: 'import_database',
                 child: ListTile(
@@ -628,7 +641,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                     decoration: BoxDecoration(
                       color: psp > 0 && udise > 0
-                          ? Colors.green.withValues(alpha: 0.13)
+                          ? scheme.primary.withValues(alpha: 0.13)
                           : Colors.orange.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(20),
                     ),
@@ -638,7 +651,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         fontSize: 9,
                         letterSpacing: 0.5,
                         fontWeight: FontWeight.w900,
-                        color: psp > 0 && udise > 0 ? Colors.green.shade800 : Colors.orange.shade900,
+                        color: psp > 0 && udise > 0 ? scheme.primary : scheme.onSurface,
                       ),
                     ),
                   ),
@@ -647,7 +660,8 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 14),
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final metricWidth = (constraints.maxWidth - 16) / 3;
+                  final metricWidth = constraints.maxWidth < 230 || MediaQuery.textScalerOf(context).scale(10) > 12
+                      ? constraints.maxWidth : (constraints.maxWidth - 16) / 3;
                   return Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -657,7 +671,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: _metricTile(
                           label: 'PSP STUDENTS', value: psp,
                           icon: Icons.groups_2_rounded,
-                          color: const Color(0xFF3977F6),
+                          color: scheme.tertiary,
                         ),
                       ),
                       SizedBox(
@@ -665,7 +679,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: _metricTile(
                           label: 'UDISE STUDENTS', value: udise,
                           icon: Icons.school_rounded,
-                          color: const Color(0xFF9B59D0),
+                          color: scheme.primary,
                         ),
                       ),
                       SizedBox(
@@ -673,7 +687,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: _metricTile(
                           label: 'CLASSES', value: classes.length,
                           icon: Icons.stacked_bar_chart_rounded,
-                          color: const Color(0xFF0F9D83),
+                          color: scheme.secondary,
                         ),
                       ),
                     ],
@@ -712,7 +726,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               color: classes.isEmpty
                                   ? scheme.onSurfaceVariant
                                   : classesWithDifferentCounts == 0
-                                      ? Colors.green.shade800
+                                      ? scheme.primary
                                       : scheme.onSurfaceVariant),
                           ),
                         ),
@@ -734,7 +748,8 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 12),
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final stacked = constraints.maxWidth < 350;
+                  final scale = (MediaQuery.textScalerOf(context).scale(10) / 10).clamp(.85, 1.6).toDouble();
+                  final stacked = constraints.maxWidth < 500 || MediaQuery.textScalerOf(context).scale(10) > 12;
                   final pie = _chartPanel(
                     title: 'DATA SHARE',
                     child: Row(
@@ -743,7 +758,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           width: 94,
                           height: 94,
                           child: CustomPaint(
-                            painter: _SchoolDonutPainter(psp: psp, udise: udise),
+                            painter: _SchoolDonutPainter(scheme: scheme, psp: psp, udise: udise),
                             child: Center(
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
@@ -761,9 +776,9 @@ class _HomeScreenState extends State<HomeScreen> {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _legendDot(const Color(0xFF3977F6), 'PSP', psp),
+                              _legendDot(scheme.tertiary, 'PSP', psp),
                               const SizedBox(height: 9),
-                              _legendDot(const Color(0xFF9B59D0), 'UDISE', udise),
+                              _legendDot(scheme.primary, 'UDISE', udise),
                             ],
                           ),
                         ),
@@ -784,18 +799,18 @@ class _HomeScreenState extends State<HomeScreen> {
                                 spacing: 10,
                                 runSpacing: 4,
                                 children: [
-                                  _legendDot(const Color(0xFF3977F6), 'PSP', psp),
-                                  _legendDot(const Color(0xFF9B59D0), 'UDISE', udise),
+                                  _legendDot(scheme.tertiary, 'PSP', psp),
+                                  _legendDot(scheme.primary, 'UDISE', udise),
                                 ],
                               ),
                               const SizedBox(height: 4),
                               SingleChildScrollView(
                                 scrollDirection: Axis.horizontal,
                                 child: SizedBox(
-                                  width: (classes.length * 58.0).clamp(174.0, 1100.0).toDouble(),
+                                  width: (classes.length * 58.0).clamp(174.0, 1100.0).toDouble() * scale,
                                   height: 132,
                                   child: CustomPaint(
-                                    painter: _SchoolClassBarPainter(classes: classes),
+                                    painter: _SchoolClassBarPainter(scheme: scheme, classes: classes, scale: scale),
                                   ),
                                 ),
                               ),
@@ -824,7 +839,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _qualityChip(String label, String value, bool healthy) {
     final scheme = Theme.of(context).colorScheme;
-    final color = healthy ? Colors.green.shade800 : scheme.error;
+    final color = healthy ? scheme.primary : scheme.error;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
@@ -869,7 +884,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
-          const Spacer(),
+          const SizedBox(height: 12),
           Text(value.toString(), maxLines: 1, overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 22, height: 1.05,
                   fontWeight: FontWeight.w900, color: scheme.onSurface)),
@@ -1089,10 +1104,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
 
 class _SchoolDonutPainter extends CustomPainter {
+  final ColorScheme scheme;
   final int psp;
   final int udise;
 
-  const _SchoolDonutPainter({required this.psp, required this.udise});
+  const _SchoolDonutPainter({required this.scheme, required this.psp, required this.udise});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1100,7 +1116,7 @@ class _SchoolDonutPainter extends CustomPainter {
     final base = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 13
-      ..color = const Color(0xFFE4E8F0);
+      ..color = scheme.outlineVariant;
     canvas.drawArc(rect.deflate(8), 0, 6.28318, false, base);
     final total = psp + udise;
     if (total == 0) return;
@@ -1108,12 +1124,12 @@ class _SchoolDonutPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.butt
       ..strokeWidth = 13
-      ..color = const Color(0xFF3977F6);
+      ..color = scheme.tertiary;
     final udisePaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.butt
       ..strokeWidth = 13
-      ..color = const Color(0xFF9B59D0);
+      ..color = scheme.primary;
     final start = -1.570796;
     final pspSweep = 6.28318 * psp / total;
     canvas.drawArc(rect.deflate(8), start, pspSweep, false, pspPaint);
@@ -1122,13 +1138,15 @@ class _SchoolDonutPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SchoolDonutPainter oldDelegate) =>
-      oldDelegate.psp != psp || oldDelegate.udise != udise;
+      oldDelegate.scheme != scheme || oldDelegate.psp != psp || oldDelegate.udise != udise;
 }
 
 class _SchoolClassBarPainter extends CustomPainter {
+  final ColorScheme scheme;
   final List<Map<String, dynamic>> classes;
 
-  const _SchoolClassBarPainter({required this.classes});
+  final double scale;
+  const _SchoolClassBarPainter({required this.scale, required this.scheme, required this.classes});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1141,9 +1159,9 @@ class _SchoolClassBarPainter extends CustomPainter {
       final udise = row['udise'] as int? ?? 0;
       return [max, psp, udise].reduce((a, b) => a > b ? a : b);
     });
-    final textStyle = const TextStyle(fontSize: 9, color: Color(0xFF667085));
+    final textStyle = TextStyle(fontSize: 9 * scale, color: scheme.onSurfaceVariant);
     final gridPaint = Paint()
-      ..color = const Color(0xFFE8ECF3)
+      ..color = scheme.outlineVariant
       ..strokeWidth = 1;
     for (var i = 0; i < 3; i++) {
       final y = top + chartHeight * i / 2;
@@ -1166,23 +1184,23 @@ class _SchoolClassBarPainter extends CustomPainter {
         Rect.fromLTWH(center + 1, top + chartHeight - udiseHeight, barWidth, udiseHeight),
         const Radius.circular(3),
       );
-      canvas.drawRRect(pspRect, Paint()..color = const Color(0xFF3977F6));
-      canvas.drawRRect(udiseRect, Paint()..color = const Color(0xFF9B59D0));
+      canvas.drawRRect(pspRect, Paint()..color = scheme.tertiary);
+      canvas.drawRRect(udiseRect, Paint()..color = scheme.primary);
       for (final item in <({double x, double height, int value, Color color})>[
-        (x: center - barWidth - 1, height: pspHeight, value: psp, color: const Color(0xFF3977F6)),
-        (x: center + 1, height: udiseHeight, value: udise, color: const Color(0xFF9B59D0)),
+        (x: center - barWidth - 1, height: pspHeight, value: psp, color: scheme.tertiary),
+        (x: center + 1, height: udiseHeight, value: udise, color: scheme.primary),
       ]) {
         if (item.value == 0) continue;
         final valuePainter = TextPainter(
           text: TextSpan(text: item.value.toString(), style: TextStyle(
-            fontSize: 8, fontWeight: FontWeight.w800, color: item.color,
+            fontSize: 8 * scale, fontWeight: FontWeight.w800, color: item.color,
           )),
           textDirection: TextDirection.ltr,
           maxLines: 1,
         )..layout(maxWidth: slot / 2);
         valuePainter.paint(canvas, Offset(
           item.x + barWidth / 2 - valuePainter.width / 2,
-          (top + chartHeight - item.height - 11).clamp(0.0, size.height - bottom),
+          (top + chartHeight - item.height - 11 * scale).clamp(0.0, size.height - bottom),
         ));
       }
       final tp = TextPainter(
@@ -1190,11 +1208,11 @@ class _SchoolClassBarPainter extends CustomPainter {
         textDirection: TextDirection.ltr,
         maxLines: 1,
       )..layout(maxWidth: slot);
-      tp.paint(canvas, Offset(center - tp.width / 2, size.height - 15));
+      tp.paint(canvas, Offset(center - tp.width / 2, size.height - 12 * scale - 3));
     }
   }
 
   @override
   bool shouldRepaint(covariant _SchoolClassBarPainter oldDelegate) =>
-      oldDelegate.classes != classes;
+      oldDelegate.scale != scale || oldDelegate.scheme != scheme || oldDelegate.classes != classes;
 }

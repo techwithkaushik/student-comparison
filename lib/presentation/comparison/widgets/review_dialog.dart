@@ -5,6 +5,7 @@ import '../../../matching/normalizers.dart';
 import 'field_text.dart';
 
 Future<Set<String>?> showFieldReview(BuildContext context,ComparisonRow row) {
+  final colors = ComparisonColors(context);
   final p = row.psp!;
   final u = row.udise!;
   final hidden = {...row.ignored};
@@ -36,7 +37,7 @@ Future<Set<String>?> showFieldReview(BuildContext context,ComparisonRow row) {
           final reason=issues[i];
           final item=fields[reason] ?? [reason,'',''];
           return Container(
-            decoration: ComparisonColors.line(!hidden.contains(reason)),
+            decoration: colors.line(!hidden.contains(reason)),
             padding: const EdgeInsets.only(left: 7),
             child: Row(children:[
             Expanded(child:Padding(padding:const EdgeInsets.symmetric(vertical:6),
@@ -44,7 +45,7 @@ Future<Set<String>?> showFieldReview(BuildContext context,ComparisonRow row) {
                 Text(item.first,style:const TextStyle(fontSize:13,fontWeight:FontWeight.bold)),
                 for (final j in [1,2])
                   Text("${j==1?'PSP':'UDISE+'}  ·  ${item[j].isEmpty?'Missing':item[j]}",
-                    style:TextStyle(fontSize:12,color:hidden.contains(reason) ? ComparisonColors.label : ComparisonColors.error)),
+                    style:TextStyle(fontSize:12,color:hidden.contains(reason) ? colors.label : colors.error)),
               ]))),
             Switch(value:hidden.contains(reason),onChanged:(v)=>refresh((){
               if (v) { hidden.add(reason); } else { hidden.remove(reason); }

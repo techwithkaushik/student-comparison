@@ -130,7 +130,7 @@ class ComparisonSummarySection extends StatelessWidget {
           ),
           const SizedBox(height: 1),
           SizedBox(
-            height: 34,
+            height: 13 + MediaQuery.textScalerOf(context).scale(21),
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
@@ -154,7 +154,7 @@ class ComparisonSummarySection extends StatelessWidget {
           if (statusFilters.contains('MISMATCH') && mismatchDiffOptions.isNotEmpty) ...[
             const SizedBox(height: 1),
             SizedBox(
-              height: 34,
+              height: 13 + MediaQuery.textScalerOf(context).scale(21),
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 children: mismatchDiffOptions.map((key) => Padding(
@@ -172,7 +172,7 @@ class ComparisonSummarySection extends StatelessWidget {
           ],
           const SizedBox(height: 1),
           SizedBox(
-            height: 34,
+            height: 13 + MediaQuery.textScalerOf(context).scale(21),
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
@@ -257,7 +257,7 @@ class _ClassChip extends StatelessWidget {
         )),
       ],
       child: Container(
-        height: 32,
+        height: 11 + MediaQuery.textScalerOf(context).scale(21),
         padding: const EdgeInsets.symmetric(horizontal: 9),
         decoration: BoxDecoration(
           color: classFilter.isEmpty
@@ -392,7 +392,7 @@ class _StatusDropdownChip extends StatelessWidget {
         ),
       ],
       child: Container(
-        height: 32,
+        height: 11 + MediaQuery.textScalerOf(context).scale(21),
         padding: padding,
         decoration: BoxDecoration(
           color: selectedKey == null

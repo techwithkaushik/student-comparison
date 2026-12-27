@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'appearance.dart';
 import 'bloc/app_bloc.dart';
 import 'bloc/home_bloc.dart';
 import 'data/repositories/app_repository.dart';
@@ -10,11 +11,12 @@ import 'screens/home_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const StudentComparisonApp());
+  runApp(StudentComparisonApp(initial: await Appearance.load()));
 }
 
 class StudentComparisonApp extends StatelessWidget {
-  const StudentComparisonApp({super.key});
+  final Appearance initial;
+  const StudentComparisonApp({super.key, this.initial = const Appearance()});
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +29,7 @@ class StudentComparisonApp extends StatelessWidget {
       ],
       child: MultiBlocProvider(
         providers: [
+          BlocProvider(create: (_) => AppearanceCubit(initial)),
           BlocProvider(
             create: (context) => AppBloc(repository: context.read<AppRepository>())..add(const AppStarted()),
           ),
@@ -34,26 +37,36 @@ class StudentComparisonApp extends StatelessWidget {
             create: (context) => HomeBloc(repository: context.read<SchoolRepository>()),
           ),
         ],
-        child: MaterialApp(
-        title: 'PSP vs UDISE',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
-          visualDensity: VisualDensity.compact,
-        ),
-        home: BlocBuilder<AppBloc, AppState>(
-          builder: (context, state) {
-            switch (state.status) {
-              case AppStatus.ready:
-                return const HomeScreen();
-              case AppStatus.failure:
-                return _StartupFailure(error: state.error);
-              case AppStatus.initializing:
-                return const _StartupLoading();
-            }
-          },
-        ),
+        child: BlocBuilder<AppearanceCubit, Appearance>(
+          builder: (context, options) => MaterialApp(
+            title: 'PSP vs UDISE',
+            debugShowCheckedModeBanner: false,
+            themeMode: options.mode,
+            theme: options.theme(Brightness.light),
+            darkTheme: options.theme(Brightness.dark),
+            builder: (context, child) {
+              final media = MediaQuery.of(context);
+              return MediaQuery(
+                data: media.copyWith(
+                  textScaler: AppTextScaler(media.textScaler, options.size / 100),
+                  boldText: options.bold || media.boldText,
+                ),
+                child: child!,
+              );
+            },
+            home: BlocBuilder<AppBloc, AppState>(
+              builder: (context, state) {
+                switch (state.status) {
+                  case AppStatus.ready:
+                    return const HomeScreen();
+                  case AppStatus.failure:
+                    return _StartupFailure(error: state.error);
+                  case AppStatus.initializing:
+                    return const _StartupLoading();
+                }
+              },
+            ),
+          ),
         ),
       ),
     );

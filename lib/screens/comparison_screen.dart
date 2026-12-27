@@ -1,3 +1,4 @@
+import 'appearance_screen.dart';
 import '../services/native_psp_xls_parser.dart';
 import '../services/portal_reports.dart';
 import '../student_features.dart';
@@ -331,11 +332,11 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
   Color _statusColor(BuildContext context, ComparisonRow row) {
     final scheme = Theme.of(context).colorScheme;
     switch (row.type) {
-      case MatchType.matched: return Colors.green;
+      case MatchType.matched: return scheme.primary;
       case MatchType.mismatch: return scheme.error;
-      case MatchType.possibleMatch: return Colors.orange;
+      case MatchType.possibleMatch: return scheme.brightness == Brightness.dark ? Colors.amber : Colors.orange.shade900;
       case MatchType.notInUdise:
-      case MatchType.notInPsp: return Colors.blue;
+      case MatchType.notInPsp: return scheme.tertiary;
     }
   }
 
@@ -397,9 +398,10 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
                   if (wasActive) { _searchController.clear(); _bloc.setSearch(''); }
                 }),
                 PopupMenuButton<String>(
-                  tooltip: 'Import / Export',
+                  tooltip: 'Comparison options',
                   onSelected: (value) {
                     switch (value) {
+                      case 'settings': openSettings(context); break;
                       case 'import_xls': _importPspXls(); break;
                       case 'import_psp': _importJson(true); break;
                       case 'import_udise': _importJson(false); break;
@@ -411,6 +413,8 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
                     }
                   },
                   itemBuilder: (_) => [
+                    const PopupMenuItem(value: 'settings', child: Text('Settings')),
+                    const PopupMenuDivider(),
                     const PopupMenuItem(value: 'import_xls', child: Text('Import PSP XLS')),
                     const PopupMenuItem(value: 'import_psp', child: Text('Import PSP JSON')),
                     const PopupMenuItem(value: 'import_udise', child: Text('Import UDISE JSON')),
@@ -431,46 +435,53 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
                 if (_loadingData && _rows.isEmpty)
                   const Expanded(child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [SizedBox(width: 34, height: 34, child: CircularProgressIndicator(strokeWidth: 3)), SizedBox(height: 14), Text('Loading comparison data...')])) )
                 else ...[
-                  ComparisonSummarySection(
-                    sourceFilter: state.sourceFilter,
-                    classFilter: _classFilter,
-                    statusFilters: state.statusFilters,
-                    diffFilters: state.diffFilters,
-                    apaarStatusFilters: state.apaarStatusFilters,
-                    aadhaarStatusFilters: state.aadhaarStatusFilters,
-                    classes: classes,
-                    apaarStatusOptions: _bloc.apaarStatusOptions,
-                    aadhaarStatusOptions: _bloc.aadhaarStatusOptions,
-                    mismatchDiffOptions: _bloc.mismatchDiffOptions,
-                    apaarStatusLabel: _bloc.apaarStatusLabel,
-                    aadhaarStatusLabel: _bloc.aadhaarStatusLabel,
-                    mismatchDiffLabel: _bloc.mismatchDiffLabel,
-                    onSourceChanged: _bloc.setSourceFilter,
-                    onStatusToggle: _bloc.toggleStatusFilter,
-                    onApaarToggle: _bloc.toggleApaarStatusFilter,
-                    onAadhaarToggle: _bloc.toggleAadhaarStatusFilter,
-                    onClassChanged: _bloc.setClassFilter,
-                    onDiffToggle: (value) {
-                      final next = <String>{...state.diffFilters};
-                      if (!next.add(value)) next.remove(value);
-                      _bloc.setDiffFilters(next);
-                    },
-                    onClearFilters: () {
-                      _bloc.setSourceFilter('ALL');
-                      _bloc.setDiffFilters(const <String>{});
-                      for (final value in List<String>.from(state.statusFilters)) {
-                        _bloc.toggleStatusFilter(value);
-                      }
-                      for (final value in List<String>.from(state.apaarStatusFilters)) {
-                        _bloc.toggleApaarStatusFilter(value);
-                      }
-                      for (final value in List<String>.from(state.aadhaarStatusFilters)) {
-                        _bloc.toggleAadhaarStatusFilter(value);
-                      }
-                      _bloc.setClassFilter('');
-                    },
-                    onPrint: _printReport,
-                  ),
+                  ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight:
+                          (MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom) * .42),
+                      child: SingleChildScrollView(
+                        primary: false,
+                        child: ComparisonSummarySection(
+                          sourceFilter: state.sourceFilter,
+                          classFilter: _classFilter,
+                          statusFilters: state.statusFilters,
+                          diffFilters: state.diffFilters,
+                          apaarStatusFilters: state.apaarStatusFilters,
+                          aadhaarStatusFilters: state.aadhaarStatusFilters,
+                          classes: classes,
+                          apaarStatusOptions: _bloc.apaarStatusOptions,
+                          aadhaarStatusOptions: _bloc.aadhaarStatusOptions,
+                          mismatchDiffOptions: _bloc.mismatchDiffOptions,
+                          apaarStatusLabel: _bloc.apaarStatusLabel,
+                          aadhaarStatusLabel: _bloc.aadhaarStatusLabel,
+                          mismatchDiffLabel: _bloc.mismatchDiffLabel,
+                          onSourceChanged: _bloc.setSourceFilter,
+                          onStatusToggle: _bloc.toggleStatusFilter,
+                          onApaarToggle: _bloc.toggleApaarStatusFilter,
+                          onAadhaarToggle: _bloc.toggleAadhaarStatusFilter,
+                          onClassChanged: _bloc.setClassFilter,
+                          onDiffToggle: (value) {
+                            final next = <String>{...state.diffFilters};
+                            if (!next.add(value)) next.remove(value);
+                            _bloc.setDiffFilters(next);
+                          },
+                          onClearFilters: () {
+                            _bloc.setSourceFilter('ALL');
+                            _bloc.setDiffFilters(const <String>{});
+                            for (final value in List<String>.from(state.statusFilters)) {
+                              _bloc.toggleStatusFilter(value);
+                            }
+                            for (final value in List<String>.from(state.apaarStatusFilters)) {
+                              _bloc.toggleApaarStatusFilter(value);
+                            }
+                            for (final value in List<String>.from(state.aadhaarStatusFilters)) {
+                              _bloc.toggleAadhaarStatusFilter(value);
+                            }
+                            _bloc.setClassFilter('');
+                          },
+                          onPrint: _printReport,
+                        ),
+                      ),
+                    ),
                   Expanded(
                     child: filtered.isEmpty ? const Center(child: Text('No students found', style: TextStyle(fontSize: 14))) : SelectionArea(
                       child: ListView.builder(
