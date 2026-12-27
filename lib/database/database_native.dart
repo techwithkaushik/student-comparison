@@ -699,7 +699,8 @@ class AppDatabase {
     await db.transaction((txn) async {
       // Remove all rows belonging to this school, including legacy rows
       // that were stored with a missing/stale school_profile_id but still
-      // carry this school's PSP code.
+      // carry this school's PSP code. Otherwise removed students survive an
+      // import and the visible count never decreases.
       await txn.delete(
         'psp_students',
         where: 'school_profile_id = ? OR LOWER(school_psp_id) = LOWER(?)',
