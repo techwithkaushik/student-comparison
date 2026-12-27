@@ -37,6 +37,20 @@ void main() {
     expect(hidden.udise,same(u));
     expect(reviewedRow(hidden,{}).issues,row.issues);
   });
+  testWidgets('Generated APAAR stays to the right of the RTE badge', (tester) async {
+    final student = UdiseStudent.fromJson({...u.raw, 'apaarId':'123456789012', 'apaarIdStatus':1});
+    final record = ComparisonRow(psp:p, udise:student, type:row.type,
+        score:row.score, matchTier:row.matchTier, diffs:row.diffs);
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:ListView(children:[
+      ComparisonStudentRow(row:record,hasRemark:false,statusText:'MATCHED',
+        statusColor:Colors.green,remark:'',onRemarkTap:(){},saveReview:(_) async {}),
+    ]))));
+    final badge = tester.getCenter(find.text('APAAR'));
+    final rte = tester.getCenter(find.text('RTE'));
+    expect(badge.dx,greaterThan(rte.dx));
+    expect(badge.dy,closeTo(rte.dy,1));
+  });
+
   testWidgets('Compact header, switch and categorized reports',(tester) async {
     tester.view.physicalSize=const Size(340,720);
     tester.view.devicePixelRatio=1;
@@ -48,6 +62,7 @@ void main() {
         statusColor:Colors.green,remark:'',onRemarkTap:(){},
         saveReview:(hidden) async { saved=hidden; }),
     ]))));
+    expect(find.text('APAAR'),findsNothing);
     expect(find.text('SR No.'),findsNothing);
     expect(find.text('Getting Free Education'),findsNothing);
     await tester.tap(find.text('Mismatch ▾'));

@@ -44,6 +44,13 @@ class ComparisonStudentRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final p = row.psp;
     final u = row.udise;
+    final apaarId = _rawValue(u?.raw, const ['apaarId', 'APAAR ID', 'APAAR Id', 'apaar_id']);
+    final status = u?.raw['apaarIdStatusDesc']?.toString().trim().toUpperCase() ?? '';
+    final code = u?.raw['apaarIdStatus']?.toString().trim() ?? '';
+    final idDigits = apaarId?.replaceAll(RegExp(r'[\s-]'), '') ?? '';
+    final generated = RegExp(r'^[0-9]{12}$').hasMatch(idDigits) &&
+        idDigits != '000000000000' &&
+        (status.isEmpty ? code.isEmpty || code == '1' : status == 'GENERATED');
     final fields = p != null && u != null ? sharedFields(p,u).toList() : <SharedField>[];
     final checks = headerChecks(row);
     final sr = checks[0], rte = checks[1], date = checks[2];
@@ -102,11 +109,32 @@ class ComparisonStudentRow extends StatelessWidget {
                   Wrap(spacing:8,children:[
                     Text('SR: ${sr.value}',style:TextStyle(fontSize:12,
                       fontWeight:FontWeight.w800,color:red(sr)?ComparisonColors.error:scheme.onSurface)),
-                    Container(padding:const EdgeInsets.symmetric(horizontal:3,vertical:1),
-                      decoration:BoxDecoration(borderRadius:BorderRadius.circular(5),
-                        color:red(rte) ? ComparisonColors.rose : const Color(0xFFFFE5B4)),
-                      child:Text(rteText,style:TextStyle(fontSize:10,
-                        fontWeight:FontWeight.w900,color:red(rte)?ComparisonColors.error:scheme.onSurface))),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(5),
+                            color: red(rte) ? ComparisonColors.rose : const Color(0xFFFFE5B4),
+                          ),
+                          child: Text(rteText, style: TextStyle(fontSize: 10,
+                            fontWeight: FontWeight.w900, color: red(rte) ? ComparisonColors.error : scheme.onSurface)),
+                        ),
+                        if (generated) ...[
+                          const SizedBox(width: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFCCF3D9),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: const Text('APAAR', style: TextStyle(
+                              color: Color(0xFF086235), fontSize: 10, fontWeight: FontWeight.w900)),
+                          ),
+                        ],
+                      ]),
+                    ),
                   ]),
                   Text('Admission: ${date.value}',style:TextStyle(
                       fontSize:12,fontWeight:FontWeight.w600,color:red(date)?ComparisonColors.error:scheme.onSurface)),
@@ -186,10 +214,7 @@ class ComparisonStudentRow extends StatelessWidget {
             PenApaarFieldRow(
               psp: p?.nicId,
               pen: u?.studentCodeNat,
-              apaarId: _rawValue(
-                u?.raw,
-                const ['apaarId', 'APAAR ID', 'APAAR Id', 'apaar_id'],
-              ),
+              apaarId: apaarId,
             ),
             ComparisonFieldRow(label: 'Father', psp: p?.fatherName, udise: u?.fatherName, mismatch: row.diffs.contains('FATHER_MISMATCH')),
             ComparisonFieldRow(label: 'Mother', psp: p?.motherName, udise: u?.motherName, mismatch: row.diffs.contains('MOTHER_MISMATCH')),
