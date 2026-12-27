@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../matching/models.dart';
+import '../../../matching/shared_fields.dart';
 import 'comparison_details_dialog.dart';
 
 const List<String> _admissionDateKeys = <String>[
@@ -233,6 +234,14 @@ class ComparisonStudentRow extends StatelessWidget {
           ComparisonFieldRow(label: 'Religion', psp: p?.religionNormValue, udise: u?.religionNormValue, mismatch: row.diffs.contains('RELIGION_MISMATCH')),
           ComparisonFieldRow(label: 'Mobile', psp: p?.mobile, udise: u?.mobile, mismatch: row.diffs.contains('MOBILE_MISMATCH')),
           AadhaarPreviewRow(row: row),
+          if (p != null && u != null)
+            for (final field in sharedFields(p, u))
+              ComparisonFieldRow(
+                label: field.label,
+                psp: field.psp,
+                udise: field.udise,
+                mismatch: field.mismatch,
+              ),
         ],
       ),
     );

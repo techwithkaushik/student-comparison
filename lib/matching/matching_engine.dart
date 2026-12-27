@@ -1,4 +1,5 @@
 import 'models.dart';
+import 'shared_fields.dart';
 import 'normalizers.dart';
 
 String _aadhaarState(PspStudent p, UdiseStudent u) {
@@ -76,6 +77,9 @@ List<String> compareStudents(PspStudent p, UdiseStudent u) {
     diffs.add('RELIGION_MISMATCH');
   }
 
+  for (final field in sharedFields(p, u)) {
+    if (field.mismatch) diffs.add(field.reason);
+  }
   return diffs;
 }
 
@@ -85,6 +89,7 @@ bool hasCoreIdentityMismatch(List<String> diffs) {
   // independently change MATCHED -> MISMATCH.
   return diffs.any(
     (diff) =>
+        !isSharedReason(diff) &&
         diff != 'AADHAAR_MISMATCH' &&
         diff != 'AADHAAR_NOT_FOUND' &&
         diff != 'MOBILE_MISMATCH' &&

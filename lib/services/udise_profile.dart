@@ -92,6 +92,9 @@ Map<String, dynamic> studentProfile(Map<String, dynamic> row, String code) {
     'dob', 'gender', 'classId', 'classDesc', 'primaryMobile', 'socialCategoryDesc',
     'socCatId', 'minorityDesc', 'minorityId', 'uuidStatus', 'nameAsUuid', 'uuid',
     'apaarId', 'apaarIdStatus', 'apaarIdStatusDesc', 'admnNumber',
+    'guardianName', 'address', 'pincode', 'secondaryMobile', 'email',
+    'isBplYN', 'aayBplYN', 'ewsYN', 'cwsnYN', 'bloodGroupDesc',
+    'motherTongueDesc', 'impairmentPercent', 'isRepeater', 'moiDesc',
   };
   final result = <String, dynamic>{};
   for (final key in fields) {

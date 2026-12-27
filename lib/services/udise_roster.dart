@@ -24,7 +24,7 @@ const _source = r'''
   }
   const common = 'schoolId studentId yearId schoolUdiseCode udiseCode ';
   const keep = {
-    general: common + 'studentName studentCodeNat fatherName motherName dob gender classId classDesc primaryMobile socialCategoryDesc socCatId minorityDesc minorityId uuidStatus nameAsUuid sectionId sectionDesc formStatus statusDesc admnNumber apaarId apaarIdStatus apaarIdStatusDesc',
+    general: common + 'studentName studentCodeNat fatherName motherName dob gender classId classDesc primaryMobile socialCategoryDesc socCatId minorityDesc minorityId uuidStatus nameAsUuid sectionId sectionDesc formStatus statusDesc admnNumber apaarId apaarIdStatus apaarIdStatusDesc guardianName address pincode secondaryMobile email isBplYN aayBplYN ewsYN cwsnYN bloodGroupDesc motherTongueDesc impairmentPercent isRepeater moiDesc',
     enrollment: common + 'admnNumber rollNumber admnStartDate moiId academicStream enrStatusPY classPY enrUnder examResultPy examMarksPy attendancePy languageGroup isRteAvailable rteAmount previousClassExamResult foreignSubGroup optionalSubGroup curricularSubGroup mandatorySubjectGroup languageSubGroup subject1 subject2 subject3 subject4 subject5 subject6 subject7 subject8 subject9 subject10 academicCourse rteQuestion',
     facility: common + 'facilityYn facProvided centralScholarshipYn centralScholarshipId centralScholarship stateScholarshipYn otherScholarshipYn scholarshipAmount facProvidedCwsnYn facProvidedCwsn giftedChildrenYn giftedChildren mentorProvided nurturanceCmpsState nurturanceCmpsNational olympdsNlc digitalCapableYn heightInCm weightInKg distanceFrmSchool parentEducation nccYn nssYn scoutsYn'
   };
@@ -103,6 +103,7 @@ const _source = r'''
     const stats = await get('v2/section/stats/' + school, 'Checking section totals');
     if (!Array.isArray(stats) || !stats.length) return stop('Missing section totals');
     const counts = new Map();
+    const mediums = new Map();
     let total = 0;
     for (const s of stats) {
       if (!s || String(s.schoolId) !== school || !validYear(s) || s.classId == null ||
@@ -110,6 +111,7 @@ const _source = r'''
           !Number.isSafeInteger(s.totalEnrolment) || s.totalEnrolment < 0)
         return stop('Invalid section totals');
       counts.set(group(s), s.totalEnrolment);
+      if (s.moiDesc && s.moiId != null) mediums.set(String(s.moiId),s.moiDesc);
       total += s.totalEnrolment;
     }
     if (!total) return stop('Empty roster · local data unchanged');
@@ -138,6 +140,9 @@ const _source = r'''
               String(d.studentCodeNat) !== String(row.list.studentCodeNat)))))
           return stop('Profile or session mismatch');
         row[name] = project(d,name);
+        if (name === 'enrollment' && mediums.has(String(d.moiId))) {
+          row[name].moiDesc = mediums.get(String(d.moiId));
+        }
         await new Promise(resolve => setTimeout(resolve, 400));
       }
       completed++;

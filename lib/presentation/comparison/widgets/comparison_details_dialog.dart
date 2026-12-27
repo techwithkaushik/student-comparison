@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../../matching/models.dart';
+import '../../../matching/shared_fields.dart';
 
 class ComparisonClickableHeader extends StatelessWidget {
   final String title;
@@ -67,6 +68,20 @@ class ComparisonDetailsDialog extends StatelessWidget {
     final accent = isPsp ? scheme.primary : Colors.green.shade700;
     final raw = isPsp ? (row.psp?.raw ?? const <String, dynamic>{}) : (row.udise?.raw ?? const <String, dynamic>{});
     final keys = raw.keys.toList();
+    final extra = <String>{};
+    if (row.psp != null && row.udise != null) {
+      for (final field in sharedFields(row.psp!,row.udise!)) {
+        if (!field.mismatch) continue;
+        final key = isPsp ? field.pspKey : field.udiseKey;
+        extra.add(key);
+        if (!raw.containsKey(key) && !isPsp) {
+          for (final section in ['general','enrollment','facility']) {
+            final nested = raw[section];
+            if (nested is Map && nested.containsKey(key)) extra.add(section);
+          }
+        }
+      }
+    }
     final name = isPsp ? row.psp?.studentName : row.udise?.studentName;
 
     return Dialog(
@@ -102,7 +117,7 @@ class ComparisonDetailsDialog extends StatelessWidget {
                 itemCount: keys.length,
                 itemBuilder: (_, i) {
                   final key = keys[i];
-                  final mismatch = _isMismatchField(key);
+                  final mismatch = extra.contains(key) || _isMismatchField(key);
                   final fieldColor = mismatch ? scheme.error : scheme.onSurfaceVariant;
                   final valueColor = mismatch ? scheme.error : scheme.onSurface;
                   return Container(
@@ -231,4 +246,3 @@ class ComparisonDetailsDialog extends StatelessWidget {
     }
   }
 }
-

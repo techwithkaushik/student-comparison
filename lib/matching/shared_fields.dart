@@ -1,0 +1,142 @@
+import 'models.dart';
+import 'normalizers.dart';
+
+/// Additional report checks run only after the existing engine picks a pair.
+class SharedField {
+  final String label;
+  final String pspKey;
+  final String udiseKey;
+  final String psp;
+  final String udise;
+  final bool mismatch;
+
+  const SharedField(this.label, this.pspKey, this.udiseKey, this.psp,
+      this.udise, this.mismatch);
+
+  String get reason => 'FIELD_${fieldKey(label).toUpperCase()}_MISMATCH';
+}
+
+String fieldKey(String value) => value.toLowerCase().replaceAll(
+    RegExp('[^a-z0-9]'), '');
+
+bool isSharedReason(String value) =>
+    value.startsWith('FIELD_') && value.endsWith('_MISMATCH');
+
+bool hasReportMismatch(ComparisonRow row) =>
+    row.type == MatchType.mismatch ||
+    row.diffs.contains('AADHAAR_MISMATCH') ||
+    row.diffs.any(isSharedReason);
+
+// Keep source-system IDs separate. A PSP NIC is neither a PEN nor studentId.
+const _skip = {
+  'studentnicid','nicid','studentid','schoolid','id','serialno','sno',
+  'studentname','fathername','mothername','dob','dateofbirth','gender',
+  'studyinginclass','classid','classdesc','mobilenumber','primarymobile',
+  'socialcategory','socialcategorydesc','soccatid','religion','minoritydesc',
+  'minorityid','uuid','aadhaarnumber','aadharnumber','nameasuuid',
+  'password','token','sessionid','yearid','acyearid','sectionid',
+};
+
+const _aliases = <String, List<String>>{
+  'admnNumber': ['SR No.', 'SR Number', 'Scholar No', 'Scholar Register No',
+    'Admission No', 'Admission Number', 'Admission SR No', 'Admission Serial Number'],
+  'admnStartDate': ['Admission Date','Date of Admission','Admission Dt','Date of First Admission'],
+  'rollNumber': ['Roll No','Class Roll No'],
+  'sectionDesc': ['Section','Class Section','Section Name'],
+  'studentCodeNat': ['PEN','PEN No','PEN Number','Student PEN','National Student Code'],
+  'apaarId': ['APAAR','APAAR ID No','APAAR Number'],
+  'isRteAvailable': ['Getting Free Education','RTE','RTE Status','RTE Student','Is RTE'],
+  'rteAmount': ['RTE Amount'],
+  'schoolUdiseCode': ['UDISE Code','School UDISE Code','UDISE School Code','UDISE No','schUdiseCode'],
+  'guardianName': ['Guardian','Name of Guardian'],
+  'address': ['Student Address','Residential Address','Permanent Address'],
+  'pincode': ['PIN','Postal Code','Address Pin Code'],
+  'secondaryMobile': ['Alternate Mobile Number','Secondary Mobile Number','Other Mobile No'],
+  'email': ['Email ID','Student Email'],
+  'isBplYN': ['BPL','Is BPL','BPL Status'],
+  'ewsYN': ['EWS','EWS Status'],
+  'cwsnYN': ['CWSN','Is CWSN','Children With Special Needs'],
+  'bloodGroupDesc': ['Blood Group','Blood Group Name'],
+  'motherTongueDesc': ['Mother Tongue','Mother Tongue Name'],
+  'moiDesc': ['Medium','Medium of Instruction','School Medium'],
+  'moiId': ['Medium ID','Medium of Instruction ID'],
+  'classPY': ['Previous Class','Previous Year Class','Last Year Class'],
+  'attendancePy': ['Previous Year Attendance','Last Year Attendance'],
+  'examMarksPy': ['Previous Year Marks','Last Year Marks'],
+  'examResultPy': ['Previous Year Result','Previous Class Exam Result'],
+  'heightInCm': ['Height (cm)'],
+  'weightInKg': ['Weight (kg)'],
+  'distanceFrmSchool': ['Distance From School'],
+  'impairmentPercent': ['Disability Percentage','Disability Percent'],
+  'isRepeater': ['Repeater','Repeater Status'],
+  'scholarshipAmount': ['Scholarship Amount'],
+};
+
+final _names = <String,String>{
+  for (final entry in _aliases.entries)
+    for (final key in [entry.key,...entry.value]) fieldKey(key):entry.key,
+};
+
+String _canonical(String key) => _names[fieldKey(key)] ?? fieldKey(key);
+
+String _compareValue(String key, String text) {
+  final value = norm(text);
+  if (const {'NA','N/A','NULL','-','—',''}.contains(value)) return '';
+  if (key == 'admnStartDate' || key.toLowerCase().endsWith('date')) {
+    return normalizeDob(value);
+  }
+  if (key == 'classPY') return classCanon(value);
+  if (key == 'secondaryMobile') return digits(value);
+  if (key == 'isRteAvailable' || key == 'isRepeater' ||
+      key.toLowerCase().endsWith('yn')) {
+    if (const {'YES','Y','TRUE','1','RTE'}.contains(value)) return 'YES';
+    if (const {'NO','N','FALSE','0','2','NON-RTE','NON RTE'}.contains(value)) return 'NO';
+    return '';
+  }
+  if (const {'heightInCm','weightInKg','attendancePy','examMarksPy',
+      'scholarshipAmount','rteAmount','impairmentPercent'}.contains(key)) {
+    return num.tryParse(value)?.toDouble().toString() ?? value;
+  }
+  return value;
+}
+
+Iterable<SharedField> sharedFields(PspStudent p, UdiseStudent u) sync* {
+  final candidates = <String,MapEntry<String,String>>{};
+  void index(Map data) {
+    for (final entry in data.entries) {
+      final key = entry.key.toString();
+      final value = entry.value;
+      if (value == null || value is Map || value is List || clean(value).isEmpty) continue;
+      final alias = _canonical(key);
+      if (alias.isEmpty || _skip.contains(fieldKey(key))) continue;
+      candidates.putIfAbsent(alias, () => MapEntry(key,clean(value)));
+    }
+  }
+  index(u.raw);
+  for (final section in ['general','enrollment','facility']) {
+    final nested = u.raw[section];
+    if (nested is Map) index(nested);
+  }
+  if (u.studentCodeNat.isNotEmpty && u.studentCodeNat != 'NA') {
+    candidates.putIfAbsent('studentCodeNat', () => MapEntry('studentCodeNat',u.studentCodeNat));
+  }
+  final seen = <String>{};
+  for (final entry in {...p.raw, if (p.srNo.isNotEmpty) 'SR No.':p.srNo}.entries) {
+    if (entry.value is Map || entry.value is List) continue;
+    final key = _canonical(entry.key);
+    final other = candidates[key];
+    if (other == null || _skip.contains(fieldKey(entry.key))) continue;
+    final a = _compareValue(key,clean(entry.value));
+    final b = _compareValue(key,other.value);
+    if (a.isEmpty || b.isEmpty || !seen.add(key)) continue;
+    final label = _aliases[key]?.first ?? entry.key.trim();
+    yield SharedField(label,entry.key,other.key,clean(entry.value),other.value,a!=b);
+  }
+}
+
+String sharedLabel(String reason) {
+  for (final names in _aliases.values) {
+    if ('FIELD_${fieldKey(names.first).toUpperCase()}_MISMATCH' == reason) return names.first;
+  }
+  return reason.substring(6,reason.length-9);
+}

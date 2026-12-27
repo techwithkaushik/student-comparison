@@ -31,7 +31,7 @@ on:
 
 concurrency:
   group: flutter-android-${{ github.workflow }}-${{ github.ref }}
-  # Queue newer pushes instead of cancelling an in-flight ARM32 release build.
+  # Queue newer pushes instead of cancelling an in-flight split release build.
   cancel-in-progress: false
 
 jobs:
@@ -116,25 +116,45 @@ jobs:
         run: flutter analyze
       - name: Test
         run: flutter test
-      - name: Build ARM32 signed APK
+      - name: Build signed APKs per ABI
         run: |
           mkdir -p build/symbols
-          flutter build apk --release --target-platform android-arm --obfuscate --split-debug-info=build/symbols --verbose
+          flutter build apk --release --target-platform android-arm,android-arm64,android-x64 --split-per-abi --obfuscate --split-debug-info=build/symbols --verbose
         env:
           SIGNING_KEY_STORE: ${{ steps.keystore.outputs.filePath }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-      - name: Verify APK signature
+      - name: Verify signatures and native libraries
+        shell: bash
         run: |
-          set -e
-          APK="build/app/outputs/flutter-apk/app-release.apk"
-          test -f "$APK"
-          ls -lh "$APK"
+          set -euo pipefail
           APKSIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
-          "$APKSIGNER" verify --verbose "$APK"
-      - name: Upload signed APK
+          for ABI in armeabi-v7a arm64-v8a x86_64; do
+            APK="build/app/outputs/flutter-apk/app-$ABI-release.apk"
+            test -s "$APK"
+            "$APKSIGNER" verify --verbose "$APK"
+            unzip -Z1 "$APK" > "$RUNNER_TEMP/files-$ABI"
+            test "$(awk -F/ '/^lib\/.*\.so$/ {print $2}' "$RUNNER_TEMP/files-$ABI" | sort -u)" = "$ABI"
+            for LIB in libapp.so libflutter.so libpsp_xls_parser.so; do
+              grep -Fxq "lib/$ABI/$LIB" "$RUNNER_TEMP/files-$ABI"
+            done
+          done
+      - name: Upload signed armeabi-v7a APK
         uses: actions/upload-artifact@v4
         with:
           name: student-comparison-arm32-signed
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+          if-no-files-found: error
+      - name: Upload signed arm64-v8a APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: student-comparison-arm64-signed
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          if-no-files-found: error
+      - name: Upload signed x86_64 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: student-comparison-x86_64-signed
+          path: build/app/outputs/flutter-apk/app-x86_64-release.apk
+          if-no-files-found: error
