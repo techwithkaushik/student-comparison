@@ -397,6 +397,7 @@ class _ComparisonDashboardScreenState extends State<ComparisonDashboardScreen> {
                   _bloc.setSearchActive(!wasActive);
                   if (wasActive) { _searchController.clear(); _bloc.setSearch(''); }
                 }),
+                const AppearanceSettingsButton(),
                 PopupMenuButton<String>(
                   tooltip: 'Comparison options',
                   onSelected: (value) {

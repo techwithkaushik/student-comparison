@@ -336,6 +336,7 @@ class _HomeScreenState extends State<HomeScreen> {
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
+          const AppearanceSettingsButton(),
           PopupMenuButton<String>(
             tooltip: 'School options',
             onSelected: (value) {

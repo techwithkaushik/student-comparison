@@ -6,6 +6,23 @@ import 'package:student_comparison/appearance.dart';
 import 'package:student_comparison/screens/appearance_screen.dart';
 
 void main() {
+  testWidgets('Toolbar gear opens appearance settings directly', (tester) async {
+    await tester.pumpWidget(BlocProvider(
+      create: (_) => AppearanceCubit(const Appearance()),
+      child: MaterialApp(home: Scaffold(
+        appBar: AppBar(actions: const [AppearanceSettingsButton()]),
+      )),
+    ));
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppearanceScreen), findsOneWidget);
+    expect(find.text('Theme'), findsOneWidget);
+    expect(find.text('Color scheme'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Settings'), findsOneWidget);
+  });
+
   test('Ocean Teal defaults and system accent fallback', () {
     const defaults = Appearance();
     expect(defaults.mode, ThemeMode.system);

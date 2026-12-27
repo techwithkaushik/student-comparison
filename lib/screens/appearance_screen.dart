@@ -7,6 +7,17 @@ void openSettings(BuildContext context) {
   Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AppearanceScreen()));
 }
 
+class AppearanceSettingsButton extends StatelessWidget {
+  const AppearanceSettingsButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Settings',
+    icon: const Icon(Icons.settings_outlined),
+    onPressed: () => openSettings(context),
+  );
+}
+
 class AppearanceScreen extends StatelessWidget {
   const AppearanceScreen({super.key});
 
