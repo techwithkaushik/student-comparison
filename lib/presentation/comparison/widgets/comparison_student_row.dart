@@ -33,10 +33,10 @@ class ComparisonStudentRow extends StatelessWidget {
     this.hasPspDraft = false,
   });
 
-  void _openDetails(BuildContext context, String side) {
+  void _openDetails(BuildContext context, String side, {ProfilePart? section}) {
     showDialog<void>(
       context: context,
-      builder: (_) => ComparisonDetailsDialog(row: row, side: side),
+      builder: (_) => ComparisonDetailsDialog(row: row, side: side, section: section),
     );
   }
 
@@ -142,7 +142,10 @@ class ComparisonStudentRow extends StatelessWidget {
                   ]),
                   Text('Admission: ${date.value}',style:TextStyle(
                       fontSize:12,fontWeight:FontWeight.w600,color:red(date)?colors.error:scheme.onSurface)),
-                  if (u != null) ProfileBadges(student: u.raw),
+                  if (u != null) ProfileBadges(
+                    student: u.raw,
+                    onOpen: (part) => _openDetails(context, 'UDISE', section: part),
+                  ),
                 ])),
                 if (remark.isNotEmpty)
                   Flexible(

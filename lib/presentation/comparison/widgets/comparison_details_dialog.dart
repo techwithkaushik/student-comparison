@@ -1,3 +1,5 @@
+import '../../../matching/udise_details.dart';
+import 'profile_badges.dart';
 import '../../../matching/display_fields.dart';
 import 'field_text.dart';
 
@@ -43,7 +45,9 @@ class ComparisonDetailsDialog extends StatelessWidget {
   final ComparisonRow row;
   final String side;
 
-  const ComparisonDetailsDialog({super.key, required this.row, required this.side});
+  final ProfilePart? section;
+
+  const ComparisonDetailsDialog({super.key, required this.row, required this.side, this.section});
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +56,7 @@ class ComparisonDetailsDialog extends StatelessWidget {
     final isPsp = side == 'PSP';
     final accent = isPsp ? colors.psp : colors.udise;
     final source = (isPsp ? row.psp?.raw : row.udise?.raw) ?? const <String,dynamic>{};
-    final raw = visibleFields(source);
+    final raw = isPsp ? visibleFields(source) : udiseDetails(source);
     if (!isPsp && udiseReligion(row) == 'HINDU' && row.udise?.religionNormValue.isEmpty == true) {
       raw['minorityDesc'] = 'HINDU (PSP · UDISE 7-NA)';
     }
@@ -73,7 +77,13 @@ class ComparisonDetailsDialog extends StatelessWidget {
       raw['rteAmount'] = fee.udiseText;
       if (row.diffs.contains(fee.reason)) extra.add('rteAmount');
     }
-    final groups = detailGroups(raw,source);
+    final groups = isPsp ? detailGroups(raw,source) : udiseGroups(raw,source);
+    if (section != null) {
+      groups.removeWhere((key, _) => key != section!.title);
+      groups.putIfAbsent(section!.title, () => []);
+    }
+    final columns = MediaQuery.sizeOf(context).width < 300 ||
+        MediaQuery.textScalerOf(context).scale(10) > 13 ? 1 : 2;
     final report = fieldAgreement(row);
     final name = isPsp ? row.psp?.studentName : row.udise?.studentName;
 
@@ -103,12 +113,32 @@ class ComparisonDetailsDialog extends StatelessWidget {
               for (final group in groups.entries) ...[
                 SliverToBoxAdapter(child:Padding(
                   padding:const EdgeInsets.fromLTRB(12,12,12,6),
-                  child:Text('${group.key}  ·  ${group.value.length}',
+                  child:Text(_heading(group.key, group.value.length),
                     style:TextStyle(fontSize:12,fontWeight:FontWeight.bold,color:accent)))),
+                if (group.value.isEmpty)
+                  const SliverToBoxAdapter(child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('No profile data in this import.'),
+                  ))
+                else if (!isPsp)
+                  SliverList.builder(
+                    itemCount: (group.value.length + columns - 1) ~/ columns,
+                    itemBuilder: (_, index) => Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 10),
+                      color: index.isOdd ? colors.mint : colors.surface,
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        for (var i = index * columns; i < (index + 1) * columns; i++)
+                          Expanded(child: i >= group.value.length
+                              ? const SizedBox.shrink()
+                              : _profileField(context, group.value[i], raw, extra)),
+                      ]),
+                    ),
+                  )
+                else
                 SliverPadding(padding:const EdgeInsets.symmetric(horizontal:10),
                   sliver:SliverGrid.builder(
                     gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: MediaQuery.sizeOf(context).width < 300 || MediaQuery.textScalerOf(context).scale(10) > 13 ? 1 : 2,
+                      crossAxisCount: columns,
                       mainAxisSpacing:7,crossAxisSpacing:7,
                       mainAxisExtent:28+MediaQuery.textScalerOf(context).scale(34)),
                     itemCount:group.value.length,
@@ -181,6 +211,36 @@ class ComparisonDetailsDialog extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  String _heading(String title, int count) {
+    final part = section;
+    if (part != null) return '${part.code} · ${part.heading}';
+    final label = '$title  ·  $count';
+    if (side == 'PSP') return label;
+    final code = ProfilePart.values.firstWhere((p) => p.title == title).code;
+    return '$code · $label';
+  }
+
+  Widget _profileField(BuildContext context, String key,
+      Map<String,String> fields, Set<String> extra) {
+    final colors = ComparisonColors(context);
+    final mismatch = extra.contains(key) || _isMismatchField(key);
+    return Container(
+      padding: const EdgeInsets.all(9),
+      color: mismatch ? colors.rose : null,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(udiseLabel(key).toUpperCase(), style: TextStyle(
+          fontSize: 10, fontWeight: FontWeight.w600,
+          color: mismatch ? colors.error : colors.scheme.onSurfaceVariant,
+        )),
+        const SizedBox(height: 3),
+        Text(fields[key]!, style: TextStyle(
+          fontSize: 12, fontWeight: FontWeight.w700,
+          color: mismatch ? colors.error : colors.udise,
+        )),
+      ]),
     );
   }
 

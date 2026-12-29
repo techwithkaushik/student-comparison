@@ -9,6 +9,12 @@ enum ProfilePart {
   const ProfilePart(this.code, this.title, this.key);
   final String code, title, key;
 
+  String get heading => switch (this) {
+    ProfilePart.gp => 'General Information of Student',
+    ProfilePart.ep => 'Enrolment Details of the Student',
+    ProfilePart.fp => 'Facility Profile',
+  };
+
   bool? complete(Map<String,dynamic> student) {
     final explicit = student[key];
     if (explicit != null) {
@@ -31,7 +37,8 @@ enum ProfilePart {
 
 class ProfileBadges extends StatelessWidget {
   final Map<String,dynamic> student;
-  const ProfileBadges({super.key,required this.student});
+  final ValueChanged<ProfilePart>? onOpen;
+  const ProfileBadges({super.key, required this.student, this.onOpen});
 
   @override
   Widget build(BuildContext context) {
@@ -52,21 +59,25 @@ class ProfileBadges extends StatelessWidget {
     final hint = inferred ? ' · estimated from formStatus ${student['formStatus']}' : '';
     return Tooltip(
       message: '${part.title} profile · $status$hint',
-      triggerMode: TooltipTriggerMode.tap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 5,vertical: 2),
-        decoration: BoxDecoration(
-          color: complete == null ? colors.scheme.surfaceContainerHighest :
-              complete ? colors.successFill : colors.rose,
-          borderRadius: BorderRadius.circular(5),
+      triggerMode: onOpen == null ? TooltipTriggerMode.tap : TooltipTriggerMode.longPress,
+      child: InkWell(
+        onTap: onOpen == null ? null : () => onOpen!(part),
+        borderRadius: BorderRadius.circular(5),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 5,vertical: 2),
+          decoration: BoxDecoration(
+            color: complete == null ? colors.scheme.surfaceContainerHighest :
+                complete ? colors.successFill : colors.rose,
+            borderRadius: BorderRadius.circular(5),
+          ),
+          child: Row(mainAxisSize:MainAxisSize.min,children:[
+            Icon(complete == null ? Icons.help_outline : complete ? Icons.check : Icons.schedule,
+                size: 11, color: color),
+            const SizedBox(width: 2),
+            Text('${part.code}${inferred ? "*" : ""}',style:TextStyle(
+                color:color,fontSize:10,fontWeight:FontWeight.w800)),
+          ]),
         ),
-        child: Row(mainAxisSize:MainAxisSize.min,children:[
-          Icon(complete == null ? Icons.help_outline : complete ? Icons.check : Icons.schedule,
-              size: 11, color: color),
-          const SizedBox(width: 2),
-          Text('${part.code}${inferred ? "*" : ""}',style:TextStyle(
-              color:color,fontSize:10,fontWeight:FontWeight.w800)),
-        ]),
       ),
     );
   }
