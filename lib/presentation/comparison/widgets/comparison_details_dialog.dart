@@ -68,6 +68,11 @@ class ComparisonDetailsDialog extends StatelessWidget {
         extra.add(key);
       }
     }
+    final fee = row.fee;
+    if (!isPsp && fee != null) {
+      raw['rteAmount'] = fee.udiseText;
+      if (row.diffs.contains(fee.reason)) extra.add('rteAmount');
+    }
     final groups = detailGroups(raw,source);
     final report = fieldAgreement(row);
     final name = isPsp ? row.psp?.studentName : row.udise?.studentName;

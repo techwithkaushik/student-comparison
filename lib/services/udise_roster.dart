@@ -33,6 +33,8 @@ Map<String, dynamic> rosterStudent(Map<String, dynamic> item, String code) {
     'facilityYn': facility['facilityYn'],
     'enrollment': enrollment,
     'facility': facility,
+    for (final key in ['gpStatus','epStatus','fpStatus'])
+      if ((general[key] ?? list[key]) != null) key: general[key] ?? list[key],
     for (final key in ['sectionId', 'sectionDesc', 'formStatus', 'statusDesc'])
       if ((general[key] ?? list[key]) != null)
         key: (general[key]?.toString().trim().isNotEmpty ?? false) ? general[key] : list[key],

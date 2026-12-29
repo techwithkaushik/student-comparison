@@ -14,12 +14,14 @@ class SchoolRepository {
     required String schoolName,
     required String pspCode,
     required String udiseCode,
+    Map<String,int>? rteFees,
   }) =>
       _database.saveSchoolProfile(
         id: id,
         schoolName: schoolName,
         pspCode: pspCode,
         udiseCode: udiseCode,
+        rteFees: rteFees,
       );
 
   Future<void> deleteProfile(String profileId) =>

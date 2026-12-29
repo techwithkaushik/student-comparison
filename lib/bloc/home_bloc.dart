@@ -49,16 +49,18 @@ final class HomeProfileSaved extends HomeEvent {
   final String schoolName;
   final String pspCode;
   final String udiseCode;
+  final Map<String,int>? rteFees;
   final Completer<void>? completer;
   const HomeProfileSaved({
     this.id,
     required this.schoolName,
     required this.pspCode,
     required this.udiseCode,
+    this.rteFees,
     this.completer,
   });
   @override
-  List<Object?> get props => [id, schoolName, pspCode, udiseCode];
+  List<Object?> get props => [id, schoolName, pspCode, udiseCode, rteFees];
 }
 
 final class HomeProfileDeleted extends HomeEvent {
@@ -122,6 +124,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         schoolName: event.schoolName,
         pspCode: event.pspCode,
         udiseCode: event.udiseCode,
+        rteFees: event.rteFees,
       );
       if (event.completer != null && !event.completer!.isCompleted) event.completer!.complete();
       add(const HomeLoadRequested());
@@ -178,6 +181,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     required String schoolName,
     required String pspCode,
     required String udiseCode,
+    Map<String,int>? rteFees,
   }) {
     final completer = Completer<void>();
     add(HomeProfileSaved(
@@ -185,6 +189,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       schoolName: schoolName,
       pspCode: pspCode,
       udiseCode: udiseCode,
+      rteFees: rteFees,
       completer: completer,
     ));
     return completer.future;

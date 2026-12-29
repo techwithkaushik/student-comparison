@@ -12,7 +12,7 @@ const _labels = {
   'uuidstatus':'Aadhaar Status', 'nameasuuid':'Name on Aadhaar',
   'socialcategorydesc':'Social Category', 'soccatid':'Social Category',
   'minoritydesc':'Religion', 'minorityid':'Religion', 'mothertonguedesc':'Mother Tongue',
-  'bloodgroupdesc':'Blood Group', 'isrteavailable':'RTE Status',
+  'bloodgroupdesc':'Blood Group', 'isrteavailable':'RTE Status', 'rteamount':'RTE Fee',
   'isbplyn':'BPL', 'aaybplyn':'AAY BPL', 'ewsyn':'EWS', 'cwsnyn':'CWSN',
   'moidesc':'Medium of Instruction', 'schooludisecode':'UDISE Code', 'statusdesc':'Status',
   'rollnumber':'Roll No.', 'doa':'Admission Date', 'srnumber':'SR No.',

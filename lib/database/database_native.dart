@@ -13,7 +13,7 @@ class AppDatabase {
   static final AppDatabase instance = AppDatabase._();
 
   static const _dbName = 'student_comparison.db';
-  static const _dbVersion = 7;
+  static const _dbVersion = 8;
   static const _publicFolder = '/storage/emulated/0/StudentComparison';
 
   Database? _db;
@@ -33,6 +33,9 @@ class AppDatabase {
         if (oldVersion < 3) await _upgradeToV3(db);
         if (oldVersion < 4) await _upgradeToV4(db);
         if (oldVersion < 5) await _upgradeToV5(db);
+        if (oldVersion < 8) {
+          await db.execute('ALTER TABLE school_profiles ADD COLUMN rte_fees TEXT');
+        }
         if (oldVersion < 7) await _createIgnores(db);
         if (oldVersion < 6) {
           await db.execute('ALTER TABLE school_profiles ADD COLUMN udise_profile TEXT');
@@ -91,6 +94,7 @@ class AppDatabase {
         psp_code TEXT NOT NULL UNIQUE,
         udise_code TEXT NOT NULL UNIQUE,
         udise_profile TEXT,
+        rte_fees TEXT,
         created_at TEXT NOT NULL
       )
     ''');
@@ -396,6 +400,8 @@ class AppDatabase {
             'pspCode': _text(row['psp_code']),
             'udiseCode': _text(row['udise_code']),
             'createdAt': _text(row['created_at']),
+            if (_text(row['rte_fees']).isNotEmpty)
+              'rteFees': Map<String,int>.from(jsonDecode(_text(row['rte_fees'])) as Map),
             if (_text(row['udise_profile']).isNotEmpty)
               'udiseProfile': jsonDecode(_text(row['udise_profile'])),
           },
@@ -553,6 +559,7 @@ class AppDatabase {
     required String schoolName,
     required String pspCode,
     required String udiseCode,
+    Map<String,int>? rteFees,
   }) async {
     final db = await database;
     final name = schoolName.trim();
@@ -584,12 +591,18 @@ class AppDatabase {
       limit: 1,
     );
     final old = oldRows.isEmpty ? null : oldRows.first;
+    final feesJson = rteFees == null ? null : jsonEncode(rteFees);
+    if (rteFees != null && rteFees.entries.any((e) =>
+        !RegExp(r'^[1-8]$').hasMatch(e.key) || e.value < 0)) {
+      throw ArgumentError('Invalid class or RTE fee');
+    }
 
     await db.transaction((txn) async {
       if (old == null) {
         await txn.insert('school_profiles', {
           'id': profileId,
           'school_name': name,
+          'rte_fees': feesJson,
           'psp_code': psp,
           'udise_code': udise,
           'created_at': DateTime.now().toIso8601String(),
@@ -603,11 +616,17 @@ class AppDatabase {
             'school_name': name,
             'psp_code': psp,
             'udise_code': udise,
+            if (feesJson != null) 'rte_fees': feesJson,
             if (oldUdise != udise) 'udise_profile': null,
           },
           where: 'id = ?',
           whereArgs: [profileId],
         );
+        if (feesJson != null && feesJson != old['rte_fees']) {
+          await txn.delete('ignored_fields',
+              where: 'profile = ? AND reason IN (?, ?)',
+              whereArgs: [profileId, 'FIELD_RTEFEE_MISSING', 'FIELD_RTEFEE_MISMATCH']);
+        }
         if (oldPsp != psp) {
           await txn.update(
             'psp_students',
@@ -644,6 +663,7 @@ class AppDatabase {
       'schoolName': name,
       'pspCode': psp,
       'udiseCode': udise,
+      if (rteFees != null) 'rteFees': rteFees,
       'createdAt': old?['created_at']?.toString() ??
           DateTime.now().toIso8601String(),
     };

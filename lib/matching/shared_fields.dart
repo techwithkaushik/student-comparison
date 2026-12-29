@@ -184,6 +184,7 @@ Iterable<SharedField> sharedFields(PspStudent p, UdiseStudent u) sync* {
 }
 
 String sharedLabel(String reason) {
+  if (reason == 'FIELD_RTEFEE_MISMATCH') return 'RTE fee';
   if (reason.endsWith('_MISSING')) {
     return '${sharedLabel(reason.replaceFirst('_MISSING','_MISMATCH'))} (missing)';
   }
@@ -299,6 +300,8 @@ FieldAgreement fieldAgreement(ComparisonRow row, {
       reasons.add(field.reason);
     }
   }
+  final fee = row.fee;
+  if (fee != null && fee.expected != null) reasons.add(fee.reason);
   reasons.removeAll(row.ignored);
   return FieldAgreement(reasons.length - active.length, reasons.length);
 }

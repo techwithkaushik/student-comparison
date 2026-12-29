@@ -1,4 +1,5 @@
 import 'normalizers.dart';
+import 'rte_fee.dart';
 
 class PspStudent {
   final String nicId;
@@ -210,6 +211,7 @@ class ComparisonRow {
   final UdiseStudent? udise;
   final MatchType type;
   final List<String> diffs;
+  final RteFee? fee;
   final Set<String> ignored;
   Set<String> get issues => {...diffs, ...ignored}.where((d) =>
       d.endsWith('_MISMATCH') || d.endsWith('_MISSING')).toSet();
@@ -221,6 +223,7 @@ class ComparisonRow {
     required this.udise,
     required this.type,
     required this.diffs,
+    this.fee,
     this.ignored = const {},
     required this.score,
     required this.matchTier,

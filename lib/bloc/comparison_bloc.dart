@@ -76,6 +76,7 @@ class ComparisonState extends Equatable {
 
   static bool _isRte(ComparisonRow row) {
     final p = row.psp;
+    if (row.fee != null) return true;
     if (p == null) return false;
     final primary = educationAnswer(p.raw['Getting Free Education']);
     if (primary.isNotEmpty) return primary == 'YES';
@@ -176,7 +177,7 @@ class ComparisonState extends Equatable {
       // UDISE class may differ, but that must not move the student into another
       // class bucket or hide them from the PSP class selected by the user.
       if (classFilter.isNotEmpty) {
-        final cls = row.psp?.classCanonValue ?? '';
+        final cls = row.psp?.classCanonValue ?? row.udise?.classIdCanon ?? '';
         if (cls != classFilter) return false;
       }
       if (statusFilters.isEmpty && diffFilters.isEmpty) {
@@ -219,7 +220,7 @@ class ComparisonState extends Equatable {
     var remarked = 0;
 
     for (final row in immutableRows) {
-      final cls = row.psp?.classCanonValue ?? '';
+      final cls = row.psp?.classCanonValue ?? row.udise?.classIdCanon ?? '';
       if (cls.isNotEmpty) classSet.add(cls);
       typeMap[row.type] = (typeMap[row.type] ?? 0) + 1;
       for (final diff in row.diffs) {
@@ -522,13 +523,15 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
         final u = row['udise_pen']?.toString().trim().toUpperCase() ?? '';
         if (p.isNotEmpty || u.isNotEmpty) remarks['$p|$u'] = Map<String, dynamic>.unmodifiable(Map<String, dynamic>.from(row));
       }
+      final profile = await _schoolRepository.getActiveProfile();
+      final fees = profile?['rteFees'] as Map<String,int>? ?? const <String,int>{};
       final ignored = await _repository.ignoredFields();
       if (generation != _loadGeneration || emit.isDone) {
         event.completer?.complete();
         return;
       }
       final readyState = ComparisonState.derive(
-        rows: [for (final row in rows) reviewedRow(row,ignored[reviewKey(row)] ?? const <String>{})],
+        rows: [for (final row in rows) reviewedRow(row,ignored[reviewKey(row)] ?? const <String>{}, fees: fees)],
         filter: state.filter,
         classFilter: state.classFilter,
         sourceFilter: state.sourceFilter,
@@ -782,7 +785,7 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
       if (state.sourceFilter == 'PSP_ONLY' && row.type != MatchType.notInUdise) { continue; }
       if (state.sourceFilter == 'UDISE_ONLY' && row.type != MatchType.notInPsp) { continue; }
       if (state.classFilter.isNotEmpty) {
-        final cls = row.psp?.classCanonValue ?? '';
+        final cls = row.psp?.classCanonValue ?? row.udise?.classIdCanon ?? '';
         if (cls != state.classFilter) { continue; }
       }
       options.addAll(row.diffs);
@@ -823,7 +826,7 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
       if (state.sourceFilter == 'PSP_ONLY' && row.type != MatchType.notInUdise) { continue; }
       if (state.sourceFilter == 'UDISE_ONLY' && row.type != MatchType.notInPsp) { continue; }
       if (state.classFilter.isNotEmpty) {
-        final cls = row.psp?.classCanonValue ?? '';
+        final cls = row.psp?.classCanonValue ?? row.udise?.classIdCanon ?? '';
         if (cls != state.classFilter) { continue; }
       }
       if (state.statusFilters.contains('MATCHED') && (row.type != MatchType.matched || hasReportMismatch(row))) { continue; }

@@ -7,6 +7,7 @@ import 'comparison_details_dialog.dart';
 
 import 'field_text.dart';
 import 'review_dialog.dart';
+import 'profile_badges.dart';
 
 class ComparisonStudentRow extends StatelessWidget {
   final ComparisonRow row;
@@ -58,7 +59,8 @@ class ComparisonStudentRow extends StatelessWidget {
     final rteText = rte.rteBadge;
     final report = fieldAgreement(row, fields: fields, checks: checks);
     bool red(HeaderCheck item) => item.problem && !row.ignored.contains(item.reason);
-    final canReview = row.issues.isNotEmpty && p != null && u != null;
+    final fee = row.fee;
+    final canReview = row.issues.isNotEmpty && u != null;
 
     final different = hasReportMismatch(row);
     final badge = different ? colors.error :
@@ -140,6 +142,7 @@ class ComparisonStudentRow extends StatelessWidget {
                   ]),
                   Text('Admission: ${date.value}',style:TextStyle(
                       fontSize:12,fontWeight:FontWeight.w600,color:red(date)?colors.error:scheme.onSurface)),
+                  if (u != null) ProfileBadges(student: u.raw),
                 ])),
                 if (remark.isNotEmpty)
                   Flexible(
@@ -173,6 +176,21 @@ class ComparisonStudentRow extends StatelessWidget {
               ],
             ),
           ),
+          if (fee != null)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: colors.line(row.diffs.contains(fee.reason)),
+              child: Wrap(spacing: 12, runSpacing: 3, children: [
+                Text('RTE fee · Class ${fee.grade}', style: TextStyle(
+                    fontWeight: FontWeight.w700, fontSize: 11, color: colors.label)),
+                Text('School ${fee.schoolText}', style: TextStyle(fontSize: 11,
+                    color: colors.psp, fontWeight: FontWeight.w700)),
+                Text('UDISE+ ${fee.udiseText}', style: TextStyle(fontSize: 11,
+                    color: row.diffs.contains(fee.reason) ? colors.error : colors.udise,
+                    fontWeight: FontWeight.w700)),
+              ]),
+            ),
           Container(
             padding: EdgeInsets.symmetric(horizontal: 7, vertical: colors.spacing),
             color: colors.header,

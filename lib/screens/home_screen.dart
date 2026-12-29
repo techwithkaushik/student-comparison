@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/home_bloc.dart';
 import '../matching/normalizers.dart';
+import '../matching/rte_fee.dart';
 import '../data/repositories/app_repository.dart';
 import '../bloc/comparison_bloc.dart';
 import '../data/repositories/comparison_repository.dart';
@@ -201,6 +202,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final udiseController = TextEditingController(
       text: profile?['udiseCode']?.toString() ?? '',
     );
+    final saved = profile?['rteFees'] as Map<String,int>? ?? const <String,int>{};
+    final fees = <String,int>{};
     try {
       final values = await showDialog<Map<String, String>>(
         context: context,
@@ -251,6 +254,26 @@ class _HomeScreenState extends State<HomeScreen> {
                         ? 'UDISE code is required'
                         : null,
                   ),
+                  const SizedBox(height: 16),
+                  const Align(alignment: Alignment.centerLeft,
+                    child: Text('RTE fees · 2026–27',style:TextStyle(fontWeight:FontWeight.bold))),
+                  const Text('Enter the fee per student in rupees. Leave blank to skip a class.'),
+                  for (var grade = 1; grade <= 8; grade++)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: TextFormField(
+                        initialValue: saved['$grade'] == null ? '' : feeText(saved['$grade']!),
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        textInputAction: grade == 8 ? TextInputAction.done : TextInputAction.next,
+                        decoration: InputDecoration(labelText: 'Class $grade', prefixText: '₹ ', isDense:true),
+                        validator: (v) => clean(v).isNotEmpty && feePaise(v) == null
+                            ? 'Enter a valid amount, e.g. 6500.50' : null,
+                        onSaved: (v) {
+                          final amount = feePaise(v);
+                          if (amount != null) fees['$grade'] = amount;
+                        },
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -263,6 +286,7 @@ class _HomeScreenState extends State<HomeScreen> {
             FilledButton.icon(
               onPressed: () {
                 if (formKey.currentState?.validate() != true) return;
+                formKey.currentState!.save();
                 Navigator.pop(dialogContext, {
                   'schoolName': nameController.text.trim(),
                   'pspCode': pspController.text.trim(),
@@ -281,6 +305,7 @@ class _HomeScreenState extends State<HomeScreen> {
         schoolName: values['schoolName']!,
         pspCode: values['pspCode']!,
         udiseCode: values['udiseCode']!,
+        rteFees: fees,
       );
       if (!mounted) return;
       _refreshDashboardStats();
@@ -1002,6 +1027,17 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 8),
               _codeLine(Icons.confirmation_number_outlined, 'UDISE Code', profile['udiseCode']?.toString() ?? ''),
               const SizedBox(height: 14),
+              if (profile['rteFees'] is Map && (profile['rteFees'] as Map).isNotEmpty)
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.currency_rupee),
+                  title: const Text('RTE fees · 2026–27'),
+                  children: [
+                    for (final entry in (profile['rteFees'] as Map<String,int>).entries)
+                      ListTile(dense:true, title:Text('Class ${entry.key}'),
+                        trailing:Text('₹${feeText(entry.value)}')),
+                  ],
+                ),
               _schoolDashboard(profile),
               const SizedBox(height: 14),
               Align(
